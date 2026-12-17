@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.DS_Store
+*.csv
+*.pdf
+*.xlsx
+*.zip
+*.env*
+*.local
+private/
+*.log
+*.tsbuildinfo
