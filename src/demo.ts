@@ -1,3 +1,4 @@
+import { intradayBounds, groupMinutes, type Intraday } from "./intraday";
 import {
   day,
   windowFor,
@@ -81,7 +82,29 @@ export function samplePoints(
   p: Period,
   from: string,
   to: string,
+  intraday?: Intraday,
 ): Point[] {
+  if (intraday && p === "Rango") {
+    const { start, end } = intradayBounds(intraday);
+    const base = prices[s]?.[0] ?? 100;
+    const points = Array.from(
+      { length: Math.floor((end - start) / 60000) + 1 },
+      (_, i) => {
+        const t = start + 60000 * i,
+          m = t / 60000;
+        return {
+          t,
+          c:
+            base *
+            (1 +
+              0.006 * Math.sin(m / 23) +
+              0.002 * Math.cos(m / 4) +
+              0.001 * Math.sin(m * 13)),
+        };
+      },
+    );
+    return groupMinutes(points, start, end, intraday.minutes);
+  }
   const { a, b } = windowFor(p, from, to);
   const end = Date.parse(b) + 19 * 3600000;
   const span =

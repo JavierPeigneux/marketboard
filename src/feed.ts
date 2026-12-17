@@ -1,3 +1,4 @@
+import type { Intraday } from "./intraday";
 import { useEffect, useState } from "react";
 import { samplePoints, sampleQuotes } from "./demo";
 import {
@@ -17,6 +18,7 @@ export function useMarket(
   period: Period,
   from: string,
   to: string,
+  intraday?: Intraday,
 ) {
   const [quotes, setQuotes] = useState<Quotes>({});
   const [tick, refresh] = useState(0);
@@ -99,29 +101,49 @@ export function useMarket(
     })();
     return () => controller.abort();
   }, [list, keys, demo, tick]);
-  const id = [symbol, period, from, to, demo, !!keys].join("|");
+  const id = [
+    symbol,
+    period,
+    from,
+    to,
+    demo,
+    !!keys,
+    JSON.stringify(intraday),
+  ].join("|");
   useEffect(() => {
     const controller = new AbortController();
     if (!symbol || (!keys && !demo)) {
       setHistory({ id, points: [] });
       return;
     }
-    (async () => {
+    const load = async () => {
       try {
         const points = demo
           ? sampleQuotes[symbol]
-            ? samplePoints(symbol, period, from, to)
+            ? samplePoints(symbol, period, from, to, intraday)
             : []
-          : (await bars([symbol], period, from, to, keys!, controller.signal))[
-              symbol
-            ];
+          : (
+              await bars(
+                [symbol],
+                period,
+                from,
+                to,
+                keys!,
+                controller.signal,
+                intraday,
+              )
+            )[symbol];
         if (!controller.signal.aborted) setHistory({ id, points });
       } catch (e) {
         if (!controller.signal.aborted)
           setHistory({ id, points: [], error: (e as Error).message });
       }
-    })();
-    return () => controller.abort();
+    };
+    const timer = setTimeout(load, intraday && !demo ? 300 : 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [id, keys, tick]);
   return {
     quotes: demo ? sampleQuotes : quotes,

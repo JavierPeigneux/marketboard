@@ -1,3 +1,4 @@
+import { intradayBounds, groupMinutes, type Intraday } from "./intraday.ts";
 export type Keys = { id: string; secret: string };
 export type Point = { t: number; c: number };
 export type Quote = {
@@ -118,12 +119,19 @@ export async function bars(
   to: string,
   keys: Keys,
   signal: AbortSignal,
+  intraday?: Intraday,
 ) {
-  const { a, b, frame } = windowFor(period, from, to);
+  const bounds =
+    period === "Rango" && intraday ? intradayBounds(intraday) : undefined;
+  const { a, b, frame } = bounds
+    ? { a: "", b: "", frame: "1Min" }
+    : windowFor(period, from, to);
   const params: Record<string, string> = {
     symbols: symbols.join(","),
-    start: a + "T00:00:00Z",
-    end: new Date(Math.min(Date.now(), Date.parse(b) + day - 1)).toISOString(),
+    start: bounds ? new Date(bounds.start).toISOString() : a + "T00:00:00Z",
+    end: new Date(
+      bounds?.end ?? Math.min(Date.now(), Date.parse(b) + day - 1),
+    ).toISOString(),
     timeframe: frame,
     adjustment: "split",
     limit: "10000",
@@ -174,6 +182,9 @@ export async function bars(
       }
     }
   }
+  if (bounds && intraday)
+    for (const s of symbols)
+      out[s] = groupMinutes(out[s], bounds.start, bounds.end, intraday.minutes);
   if (period === "1D")
     for (const s of symbols) {
       const last = out[s].at(-1);

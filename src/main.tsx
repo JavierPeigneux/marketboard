@@ -1,3 +1,4 @@
+import type { Intraday } from "./intraday";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -43,7 +44,7 @@ import {
   type Book,
   type Position,
 } from "./portfolio";
-import { day, ny, session, type Keys, type Period } from "./market";
+import { clock, day, ny, session, type Keys, type Period } from "./market";
 import { Allocation } from "./PortfolioChart";
 import { BalanceView } from "./BalanceView";
 import { Realized } from "./realized";
@@ -56,7 +57,7 @@ const storage = "marketboard.v1";
 const initialBook =
   localStorage.getItem(storage) ?? localStorage.getItem("marketboard.tr.v1");
 const vaultKey = storage + ".alpaca";
-const today = ny(Date.now());
+
 const periods: Period[] = ["1D", "1S", "1M", "1A", "Rango"];
 const nav = ["Cartera", "Watchlist", "Historial", "Balance"];
 const logoColors = [
@@ -183,6 +184,15 @@ function App() {
   const [grouped, group] = useState(true);
   const [selected, select] = useState("");
   const [period, range] = useState<Period>("1M");
+  const today = ny(Date.now());
+  const [timed, setTimed] = useState(false);
+  const [hours, setHours] = useState<Intraday>({
+    date: today,
+    from: "09:30",
+    to: "16:00",
+    minutes: 1,
+  });
+  const intraday = period === "Rango" && timed ? hours : undefined;
   const [from, start] = useState(ny(Date.now() - day * 90)),
     [to, end] = useState(today);
   const [hide, mask] = useState(false);
@@ -266,6 +276,7 @@ function App() {
     period,
     from,
     to,
+    intraday,
   );
   const quote = quotes[symbol];
   const points = series?.points ?? [];
@@ -605,7 +616,13 @@ function App() {
                     </div>
                     <div className="between tools">
                       <div className="price">
-                        {quote ? money(quote.price) : "—"}
+                        {intraday
+                          ? points.length
+                            ? money(points[points.length - 1].c)
+                            : "—"
+                          : quote
+                            ? money(quote.price)
+                            : "—"}
                         {points.length > 1 && <Delta n={change} />}
                       </div>
                       <div className="periods">
@@ -622,27 +639,116 @@ function App() {
                       </div>
                     </div>
                     {period === "Rango" && (
-                      <div className="dates">
-                        <input
-                          aria-label="Desde"
-                          type="date"
-                          min="2016-01-01"
-                          max={to}
-                          value={from}
-                          onChange={(e) => start(e.target.value)}
-                        />
-                        <input
-                          aria-label="Hasta"
-                          type="date"
-                          min={from}
-                          max={today}
-                          value={to}
-                          onChange={(e) => end(e.target.value)}
-                        />
+                      <div className="rangeBox">
+                        <div className="rangeTop">
+                          <div className="periods">
+                            <button
+                              className={!timed ? "chosen" : ""}
+                              aria-pressed={!timed}
+                              onClick={() => setTimed(false)}
+                            >
+                              Fechas
+                            </button>
+                            <button
+                              className={timed ? "chosen" : ""}
+                              aria-pressed={timed}
+                              onClick={() => {
+                                if (!timed && from === to && from)
+                                  setHours({ ...hours, date: from });
+                                setTimed(true);
+                              }}
+                            >
+                              Horas
+                            </button>
+                          </div>
+                          {timed && <small>Nueva York · 04:00–20:00</small>}
+                        </div>
+                        {timed ? (
+                          <div className="dates hourly">
+                            <label>
+                              Día
+                              <input
+                                type="date"
+                                min="2016-01-01"
+                                max={today}
+                                value={hours.date}
+                                onChange={(e) =>
+                                  setHours({ ...hours, date: e.target.value })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Desde
+                              <input
+                                type="time"
+                                min="04:00"
+                                max="19:59"
+                                value={hours.from}
+                                onChange={(e) =>
+                                  setHours({ ...hours, from: e.target.value })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Hasta
+                              <input
+                                type="time"
+                                min="04:01"
+                                max="20:00"
+                                value={hours.to}
+                                onChange={(e) =>
+                                  setHours({ ...hours, to: e.target.value })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Intervalo
+                              <select
+                                value={hours.minutes}
+                                onChange={(e) =>
+                                  setHours({
+                                    ...hours,
+                                    minutes: Number(
+                                      e.target.value,
+                                    ) as Intraday["minutes"],
+                                  })
+                                }
+                              >
+                                {[1, 5, 15, 60].map((m) => (
+                                  <option key={m} value={m}>
+                                    {m === 60 ? "1 hora" : m + " min"}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="dates">
+                              <input
+                                aria-label="Desde"
+                                type="date"
+                                min="2016-01-01"
+                                max={to}
+                                value={from}
+                                onChange={(e) => start(e.target.value)}
+                              />
+                              <input
+                                aria-label="Hasta"
+                                type="date"
+                                min={from}
+                                max={today}
+                                value={to}
+                                onChange={(e) => end(e.target.value)}
+                              />
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
                     {points.length ? (
                       <Chart
+                        key={symbol + period + JSON.stringify(intraday)}
                         data={points}
                         avg={hide ? undefined : position?.avg}
                       />
@@ -666,7 +772,10 @@ function App() {
                             </button>
                           </>
                         ) : series ? (
-                          series.error || "Sin datos IEX en este intervalo"
+                          series.error ||
+                          (intraday
+                            ? "Sin operaciones en este intervalo. Prueba otro horario o día de mercado."
+                            : "Sin datos IEX en este intervalo")
                         ) : (
                           "Cargando gráfico…"
                         )}
@@ -687,13 +796,22 @@ function App() {
                         {position
                           ? "Compra media " + amount(position.avg)
                           : "Sin posición registrada"}
-                        {points.length > 1 && " · Variación " + period}
+                        {intraday && points.length > 0
+                          ? " · " +
+                            clock(points[0].t) +
+                            "–" +
+                            clock(points.at(-1)!.t) +
+                            " NY"
+                          : points.length > 1 && " · Variación " + period}
                       </span>
                       <span>
                         {demo
                           ? "Simulación"
                           : quote
-                            ? session(quote.time) +
+                            ? (intraday
+                                ? "Último precio " + money(quote.price) + " · "
+                                : "") +
+                              session(quote.time) +
                               " · " +
                               quote.source +
                               " · " +
