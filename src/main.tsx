@@ -18,7 +18,6 @@ import {
   EyeOff,
   Pencil,
   Trash2,
-  Plug,
   Check,
   ChartNoAxesCombined,
   ArrowUpDown,
@@ -44,12 +43,14 @@ import {
   type Book,
   type Position,
 } from "./portfolio";
-import { day, ny, snapshots, session, type Keys, type Period } from "./market";
+import { day, ny, session, type Keys, type Period } from "./market";
 import { Allocation } from "./PortfolioChart";
 import { BalanceView } from "./BalanceView";
 import { Realized } from "./realized";
 import { useMarket } from "./feed";
+import { AlpacaConnection } from "./AlpacaConnection";
 const storage = "marketboard.v1";
+const vaultKey = storage + ".alpaca";
 const today = ny(Date.now());
 const periods: Period[] = ["1D", "1S", "1M", "1A", "Rango"];
 const nav = ["Cartera", "Watchlist", "Historial", "Balance"];
@@ -143,7 +144,9 @@ function App() {
   const [keys, connect] = useState<Keys | null>(() =>
     JSON.parse(sessionStorage.getItem(storage) ?? "null"),
   );
-  const [demo, preview] = useState(!localStorage.getItem(storage) && !keys);
+  const [demo, preview] = useState(
+    !localStorage.getItem(storage) && !keys && !localStorage.getItem(vaultKey),
+  );
   const [tab, navigate] = useState(() =>
     book.positions.length
       ? 0
@@ -155,7 +158,16 @@ function App() {
   );
   const [modal, open] = useState("");
   const [msg, message] = useState("");
-  const [busy, wait] = useState(false);
+  const [saved, setSaved] = useState(() => localStorage.getItem(vaultKey));
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === vaultKey || event.key === null)
+        setSaved(localStorage.getItem(vaultKey));
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  const connectionLabel = saved ? "Desbloquear Alpaca" : "Conectar Alpaca";
   const historyKey = storage + ".historyOrder";
   const [grossOrder, setGrossOrder] = useState<
     "ascending" | "descending" | undefined
@@ -408,7 +420,7 @@ function App() {
             </button>
             <button className="connect" onClick={() => open("keys")}>
               <i className={keys ? "online" : ""} />
-              {keys ? "Alpaca · IEX + SIP" : "Conectar Alpaca"}
+              {keys ? "Alpaca · IEX + SIP" : connectionLabel}
             </button>
           </div>
         </div>
@@ -443,7 +455,9 @@ function App() {
                     ? "Simulación · USD"
                     : keys
                       ? "USD · IEX en directo · SIP con ≥15 min de retraso · Actualización cada minuto"
-                      : "Datos locales · Conecta Alpaca para ver precios"}
+                      : saved
+                        ? "Datos locales · Desbloquea Alpaca para ver precios"
+                        : "Datos locales · Conecta Alpaca para ver precios"}
             </p>
           </div>
           <div className="actions">
@@ -611,7 +625,7 @@ function App() {
                               className="outline"
                               onClick={() => open("keys")}
                             >
-                              Conectar Alpaca
+                              {connectionLabel}
                             </button>
                           </>
                         ) : series ? (
@@ -1120,96 +1134,31 @@ function App() {
       )}
       {modal === "keys" && (
         <Modal title="Alpaca · Paper Trading" close={close}>
-          {keys ? (
-            <>
-              <p>
-                Conexión IEX y SIP diferido activa en esta pestaña. Las
-                cotizaciones pueden diferir del mercado consolidado.
-              </p>
-              <button
-                className="outline"
-                onClick={() => {
-                  sessionStorage.removeItem(storage);
-                  connect(null);
-                  close();
-                }}
-              >
-                Desconectar
-              </button>
-            </>
-          ) : (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                const k = {
-                  id: String(f.get("id")).trim(),
-                  secret: String(f.get("secret")).trim(),
-                };
-                if (!k.id.startsWith("PK"))
-                  return message(
-                    "Usa exclusivamente una clave Paper que empiece por PK.",
-                  );
-                wait(true);
-                try {
-                  const check = await snapshots(["AAPL"], k);
-                  if (!check.AAPL)
-                    throw Error(
-                      "Alpaca no ha devuelto un precio de prueba. Inténtalo más tarde.",
-                    );
-                  sessionStorage.setItem(storage, JSON.stringify(k));
-                  connect(k);
-                  real();
-                  close();
-                  notify("Alpaca conectada");
-                } catch (err) {
-                  message((err as Error).message);
-                } finally {
-                  wait(false);
+          <AlpacaConnection
+            key={saved ?? "new"}
+            keys={keys}
+            saved={saved}
+            finish={(next, record, notice) => {
+              try {
+                if (record !== saved) {
+                  if (record) localStorage.setItem(vaultKey, record);
+                  else localStorage.removeItem(vaultKey);
+                  setSaved(record);
                 }
-              }}
-            >
-              <p>
-                En el{" "}
-                <a
-                  href="https://app.alpaca.markets/dashboard/overview"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  panel de Alpaca
-                </a>
-                , busca API Keys dentro de Paper Trading. Usa solo claves de
-                simulación.
-              </p>
-              <label>
-                API Key ID
-                <input
-                  autoComplete="off"
-                  name="id"
-                  placeholder="PK…"
-                  required
-                />
-              </label>
-              <label>
-                Secret Key
-                <input
-                  type="password"
-                  autoComplete="off"
-                  name="secret"
-                  required
-                />
-              </label>
-              <p>
-                Se guardan durante esta sesión de pestaña y solo se envían a
-                data.alpaca.markets para leer precios IEX y SIP diferidos.
-                Puedes desconectar en cualquier momento.
-              </p>
-              <button disabled={busy} className="primary">
-                <Plug />
-                {busy ? "Validando…" : "Conectar"}
-              </button>
-            </form>
-          )}
+                if (next) sessionStorage.setItem(storage, JSON.stringify(next));
+                else sessionStorage.removeItem(storage);
+              } catch {
+                message(
+                  "No se pudo actualizar el almacenamiento del navegador.",
+                );
+                return;
+              }
+              connect(next);
+              if (next && !keys) real();
+              close();
+              notify(notice);
+            }}
+          />
           {msg && <p className="red">{msg}</p>}
         </Modal>
       )}

@@ -1403,3 +1403,14 @@ td .asset small {
 .graph {
   scroll-margin-top: 16px;
 }
+
+form .remember {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.remember input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--lime);
+}
