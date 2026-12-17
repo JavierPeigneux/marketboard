@@ -1037,3 +1037,10 @@ form input,
 th[aria-sort] button {
   color: var(--lime);
 }
+.after {
+  margin: 0 0 10px;
+  color: #cad6fa;
+}
+td small {
+  font-size: 11px;
+}

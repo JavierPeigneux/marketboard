@@ -5,6 +5,10 @@ export type Quote = {
   prev: number;
   time: number;
   mini: number[];
+  source?: "IEX" | "SIP";
+  close?: number;
+  closeDate?: string;
+  post?: Point;
 };
 export type Quotes = Record<string, Quote>;
 export type Period = "1D" | "1S" | "1M" | "1A" | "Rango";
@@ -58,7 +62,7 @@ async function request(
     "https://data.alpaca.markets/v2/stocks/" +
     path +
     "?" +
-    new URLSearchParams({ ...params, feed: "iex" });
+    new URLSearchParams({ feed: "iex", ...params });
   const res = await fetch(url, {
     headers: { "APCA-API-KEY-ID": keys.id, "APCA-API-SECRET-KEY": keys.secret },
     redirect: "error",
@@ -97,6 +101,9 @@ export async function snapshots(
         result[s] = {
           price,
           prev: q.prevDailyBar?.c ?? 0,
+          source: "IEX",
+          close: q.dailyBar?.c,
+          closeDate: q.dailyBar?.t ? ny(Date.parse(q.dailyBar.t)) : undefined,
           time: Date.parse(q.latestTrade?.t ?? q.dailyBar.t),
           mini: [],
         };
@@ -128,14 +135,132 @@ export async function bars(
       const pts: Point[] = (data.bars?.[s] ?? []).map(
         (v: { t: string; c: number }) => ({ t: Date.parse(v.t), c: v.c }),
       );
-      (out[s] ??= []).push(...(frame === "1Day" ? pts : pts.filter(regular)));
+      (out[s] ??= []).push(...(frame === "1Day" ? pts : pts.filter(inSession)));
     }
     params.page_token = data.next_page_token;
   } while (params.page_token);
+  if (frame !== "1Day") {
+    const cutoff = delayedEnd();
+    if (Date.parse(params.start) < cutoff) {
+      const combined: Record<string, Point[]> = {};
+      const sip: Record<string, string> = {
+        ...params,
+        feed: "sip",
+        end: new Date(Math.min(Date.parse(params.end), cutoff)).toISOString(),
+      };
+      delete sip.page_token;
+      try {
+        do {
+          const data = await request("bars", sip, keys, signal);
+          for (const s of symbols) {
+            for (const bar of data.bars?.[s] ?? []) {
+              const point = { t: Date.parse(bar.t), c: bar.c };
+              if (inSession(point) && !regular(point))
+                (combined[s] ??= []).push(point);
+            }
+          }
+          sip.page_token = data.next_page_token;
+        } while (sip.page_token);
+        for (const s of symbols) {
+          const byTime = new Map(out[s].map((p) => [p.t, p]));
+          for (const p of combined[s] ?? []) byTime.set(p.t, p);
+          out[s] = [...byTime.values()].sort((a, b) => a.t - b.t);
+        }
+      } catch (err) {
+        if (signal.aborted) throw err;
+        throw Error(
+          "Histórico ampliado no disponible. " + (err as Error).message,
+        );
+      }
+    }
+  }
   if (period === "1D")
     for (const s of symbols) {
       const last = out[s].at(-1);
       if (last) out[s] = out[s].filter((p) => ny(p.t) === ny(last.t));
     }
   return out;
+}
+
+export function session(t: number) {
+  const h = clock(t);
+  return h < "04:00" || h >= "20:00"
+    ? "Fuera de sesión"
+    : h < "09:30"
+      ? "Premercado"
+      : h < "16:00"
+        ? "Regular"
+        : "Posmercado";
+}
+const inSession = (p: Point) => session(p.t) !== "Fuera de sesión";
+// SIP history is available on Basic once it is more than 15 minutes old.
+const delayedEnd = (now = Date.now()) =>
+  Math.floor(now / 60000) * 60000 - 16 * 60000;
+
+export async function extended(
+  input: Quotes,
+  keys: Keys,
+  signal: AbortSignal,
+  now = Date.now(),
+) {
+  const result: Quotes = {};
+  const end = delayedEnd(now);
+  const symbols = Object.keys(input);
+  for (const s of symbols) {
+    const q = input[s];
+    result[s] = { ...q };
+    if (q.closeDate && q.closeDate < ny(now) && q.close)
+      result[s].prev = q.close;
+  }
+  // Use the last regular session to cover weekends and holidays.
+  const candidates = symbols.filter((s) => input[s].time < end);
+  for (let i = 0; i < candidates.length; i += 40) {
+    const batch = candidates.slice(i, i + 40);
+    const start = Math.max(
+      now - 5 * day,
+      Math.min(
+        ...batch.map((s) => {
+          const q = input[s];
+          const date = q.closeDate ?? ny(q.time);
+          return Date.parse(
+            date +
+              "T" +
+              (date === ny(now) && clock(now) < "09:30" ? "08" : "20") +
+              ":00:00Z",
+          );
+        }),
+      ),
+    );
+    if (start >= end) continue;
+    const params: Record<string, string> = {
+      symbols: batch.join(","),
+      timeframe: "1Min",
+      feed: "sip",
+      start: new Date(start).toISOString(),
+      end: new Date(end).toISOString(),
+      limit: "10000",
+      sort: "desc",
+    };
+    do {
+      const data = await request("bars", params, keys, signal);
+      for (const s of batch) {
+        const q = result[s];
+        for (const bar of data.bars?.[s] ?? []) {
+          const t = Date.parse(bar.t);
+          if (!(bar.c > 0) || t > end || t < input[s].time - 60000) continue;
+          const kind = session(t);
+          if (kind !== "Posmercado" && kind !== "Premercado") continue;
+          if (kind === "Posmercado" && (!q.post || t > q.post.t))
+            q.post = { t, c: bar.c };
+          if (t <= q.time) continue;
+          q.price = bar.c;
+          q.time = t;
+          q.source = "SIP";
+          if (q.closeDate && ny(t) > q.closeDate && q.close) q.prev = q.close;
+        }
+      }
+      params.page_token = data.next_page_token;
+    } while (params.page_token);
+  }
+  return result;
 }

@@ -3,6 +3,7 @@ import { samplePoints, sampleQuotes } from "./demo";
 import {
   bars,
   snapshots,
+  extended,
   type Keys,
   type Period,
   type Point,
@@ -55,8 +56,18 @@ export function useMarket(
       try {
         const next = await snapshots(all, keys, signal);
         if (signal.aborted) return;
-        setQuotes(next);
-        setError("");
+        try {
+          const merged = await extended(next, keys, signal);
+          if (signal.aborted) return;
+          setQuotes(merged);
+          setError("");
+        } catch (e) {
+          if (signal.aborted) return;
+          setQuotes(next);
+          setError(
+            "Sin datos ampliados, se muestra IEX. " + (e as Error).message,
+          );
+        }
         setLoading(false);
         for (let i = 0; i < all.length; i += 75) {
           const result = await bars(

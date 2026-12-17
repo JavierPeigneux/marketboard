@@ -42,7 +42,7 @@ import {
   type Book,
   type Position,
 } from "./portfolio";
-import { day, ny, snapshots, type Keys, type Period } from "./market";
+import { day, ny, snapshots, session, type Keys, type Period } from "./market";
 import { Realized } from "./realized";
 import { useMarket } from "./feed";
 const storage = "marketboard.v1";
@@ -351,7 +351,7 @@ function App() {
             </button>
             <button className="connect" onClick={() => open("keys")}>
               <i className={keys ? "online" : ""} />
-              {keys ? "Alpaca IEX" : "Conectar Alpaca"}
+              {keys ? "Alpaca · IEX + SIP" : "Conectar Alpaca"}
             </button>
           </div>
         </div>
@@ -374,7 +374,7 @@ function App() {
                 : demo
                   ? "Simulación · USD"
                   : keys
-                    ? "Alpaca · IEX · USD · Actualización cada minuto"
+                    ? "USD · IEX en directo · SIP con ≥15 min de retraso · Actualización cada minuto"
                     : "Datos locales · Conecta Alpaca para ver precios"}
             </p>
           </div>
@@ -530,6 +530,16 @@ function App() {
                         )}
                       </div>
                     )}
+                    {!demo && quote?.post && (
+                      <p className="after">
+                        Último posmercado · {money(quote.post.c)} ·{" "}
+                        {new Date(quote.post.t).toLocaleString("es-ES", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}{" "}
+                        local
+                      </p>
+                    )}
                     <div className="foot">
                       <span>
                         {position
@@ -541,7 +551,10 @@ function App() {
                         {demo
                           ? "Simulación"
                           : quote
-                            ? "Precio · " +
+                            ? session(quote.time) +
+                              " · " +
+                              quote.source +
+                              " · " +
                               new Date(quote.time).toLocaleString("es-ES", {
                                 dateStyle: "short",
                                 timeStyle: "short",
@@ -712,7 +725,26 @@ function App() {
                               </div>
                             </button>
                           </td>
-                          <td>{q ? money(q.price) : "—"}</td>
+                          <td>
+                            {q ? (
+                              <>
+                                {money(q.price)}
+                                {!demo && (
+                                  <small>
+                                    {session(q.time)} · {q.source} ·{" "}
+                                    {new Date(q.time).toLocaleString("es-ES", {
+                                      day: "2-digit",
+                                      month: "2-digit",
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}
+                                  </small>
+                                )}
+                              </>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
                           <td>{q?.prev ? <Delta n={changeDay(s)} /> : "—"}</td>
                           <td>
                             <Mini data={q?.mini ?? []} />
@@ -852,7 +884,7 @@ function App() {
                                 "Vendidas",
                                 "Compra media",
                                 "Venta media",
-                                "Precio IEX",
+                                "Precio",
                                 "Resultado bruto",
                               ]
                             : [
@@ -958,8 +990,8 @@ function App() {
           {keys ? (
             <>
               <p>
-                Conexión de datos IEX activa en esta pestaña. Las cotizaciones
-                pueden diferir del mercado consolidado.
+                Conexión IEX y SIP diferido activa en esta pestaña. Las
+                cotizaciones pueden diferir del mercado consolidado.
               </p>
               <button
                 className="outline"
@@ -1036,8 +1068,8 @@ function App() {
               </label>
               <p>
                 Se guardan durante esta sesión de pestaña y solo se envían a
-                data.alpaca.markets para leer cotizaciones IEX. Puedes
-                desconectar en cualquier momento.
+                data.alpaca.markets para leer precios IEX y SIP diferidos.
+                Puedes desconectar en cualquier momento.
               </p>
               <button disabled={busy} className="primary">
                 <Plug />
