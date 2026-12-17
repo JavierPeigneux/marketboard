@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { parseDirectory } from "../src/names.ts";
+import { parseDirectory, parseExchanges } from "../src/names.ts";
 
 try {
   const source = execFileSync(
@@ -18,6 +18,7 @@ try {
   const names = parseDirectory(source);
   if (Object.keys(names).length < 3000) throw Error("Directorio incompleto");
   writeFileSync("dist/companies.json", JSON.stringify(names));
+  writeFileSync("dist/exchanges.json", JSON.stringify(parseExchanges(source)));
   console.log(
     Object.keys(names).length,
     "símbolos del directorio Nasdaq Trader",
@@ -25,4 +26,5 @@ try {
 } catch {
   console.warn("Directorio no disponible. Se usarán los nombres locales.");
   writeFileSync("dist/companies.json", "{}");
+  writeFileSync("dist/exchanges.json", "{}");
 }

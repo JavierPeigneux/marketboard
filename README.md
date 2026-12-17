@@ -37,3 +37,9 @@ Abre [Marketboard](https://javierpeigneux.github.io/marketboard/) e importa el C
 Los ETF compatibles de Xetra tienen un gráfico en euros de TradingView en la cartera si siguen abiertos. También se pueden seguir desde Watchlist sin importar una cartera ni conectar Alpaca. El gráfico externo recibe el símbolo público del fondo, puede tener retraso y no se utiliza para calcular el valor de la cartera.
 
 En las acciones de Alpaca, **Rango → Horas** permite explorar un día de 04:00 a 20:00 de Nueva York. Incluye el minuto final elegido hasta las 19:59 y limita el día actual a la hora disponible. Se solicitan barras de un minuto y se muestra el último cierre disponible en cada intervalo de 1, 5, 15 o 60 minutos desde el inicio elegido. El gráfico conserva el primer y último precio disponibles y no inventa precios para minutos sin operaciones. La variación de cada punto se calcula respecto al punto anterior mostrado.
+
+### Valoración de acciones
+
+El PER divide el último precio disponible entre el beneficio diluido por acción de los últimos 12 meses. El PER forward usa la previsión de beneficio por acción del próximo ejercicio fiscal. Ambos utilizan el mismo precio de Alpaca cuando está disponible. Si falta o la vista es de ejemplo, se utiliza el precio de TradingView. Cambiar el periodo del gráfico no modifica la fecha de valoración.
+
+Los beneficios se consultan en el servicio de datos de TradingView para el símbolo seleccionado y se mantienen en memoria durante 15 minutos. La consulta envía el mercado y el símbolo públicos sin claves de Alpaca, cantidades ni costes de compra. Esta interfaz externa puede cambiar o dejar de estar disponible. Se excluyen fondos y datos en divisas incompatibles.

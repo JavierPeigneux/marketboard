@@ -1,3 +1,4 @@
+import { Valuation } from "./ValuationPanel";
 import type { Intraday } from "./intraday";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -215,9 +216,16 @@ function App() {
   const positions = active.positions.filter((p) => p.source !== "tr");
   const onlyTR =
     !!active.tr && !positions.length && !watch.length && !active.movements;
+  const [exchanges, setExchanges] = useState<Names | null>(
+    import.meta.env.PROD ? null : {},
+  );
   const [directory, setDirectory] = useState<Names>({});
   useEffect(() => {
     if (!import.meta.env.PROD) return;
+    fetch("./exchanges.json", { signal: AbortSignal.timeout(5000) })
+      .then((r) => r.json())
+      .then(setExchanges)
+      .catch(() => setExchanges({}));
     fetch("./companies.json")
       .then((res) => res.json())
       .then(setDirectory)
@@ -638,6 +646,15 @@ function App() {
                         ))}
                       </div>
                     </div>
+                    {exchanges && (
+                      <Valuation
+                        key={symbol}
+                        symbol={symbol}
+                        exchange={exchanges[symbol]}
+                        price={demo ? undefined : quote?.price}
+                        source={quote?.source}
+                      />
+                    )}
                     {period === "Rango" && (
                       <div className="rangeBox">
                         <div className="rangeTop">

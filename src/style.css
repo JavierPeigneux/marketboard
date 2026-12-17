@@ -1513,3 +1513,43 @@ form .remember {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.valuation {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+.valuation > div {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #101620;
+  border: 1px solid var(--line);
+}
+.valuation strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.valuation > div:nth-child(2) strong {
+  color: #99bbff;
+}
+.valuation details {
+  grid-column: 1/-1;
+}
+.valuation summary,
+.peNote {
+  font-size: 12px;
+  color: #aab5c5;
+}
+.valuation summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.peNote {
+  margin-top: 12px;
+}
+.peNote button {
+  color: var(--lime);
+}

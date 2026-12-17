@@ -33,3 +33,25 @@ export function localNames(book: Book, fallback: Names = {}) {
   for (const [s, n] of Object.entries(book.names)) remember(s, n);
   return names;
 }
+
+export function parseExchanges(source: string) {
+  const markets: Record<string, string> = {
+    Q: "NASDAQ",
+    N: "NYSE",
+    A: "AMEX",
+    P: "AMEX",
+    Z: "CBOE",
+  };
+  const out: Record<string, string> = {};
+  for (const line of source.split(/\r?\n/)) {
+    const [listed, symbol, , code, , , , test] = line.split("|");
+    if (
+      listed === "Y" &&
+      test === "N" &&
+      markets[code] &&
+      /^[A-Z][A-Z0-9.-]{0,14}$/.test(symbol)
+    )
+      out[symbol] = markets[code];
+  }
+  return out;
+}
