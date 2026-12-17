@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { balance, type Rate, type Currency, type Movement } from "./balance";
 import { money, pct, tone } from "./chart";
-import { RefreshCw, Wallet } from "lucide-react";
+import {
+  RefreshCw,
+  Wallet,
+  ChartNoAxesCombined,
+  ArrowLeftRight,
+  Equal,
+} from "lucide-react";
 const cache = "marketboard.ecb.v1";
 function cached(): Rate[] {
   try {
@@ -117,7 +123,58 @@ export function BalanceView({
       </div>
     );
   }
-  const { latest, deposits, withdrawals } = report;
+  const {
+    latest,
+    deposits,
+    withdrawals,
+    USD,
+    EUR,
+    investmentEUR,
+    currencyEffectEUR,
+  } = report;
+  const signed = (n: number | null, currency = "EUR") =>
+    n === null
+      ? "—"
+      : hide
+        ? "••••"
+        : (n >= 0.005 ? "+" : "") +
+          money(Math.abs(n) < 0.005 ? 0 : n, currency);
+  const indicators = [
+    {
+      label: "Inversiones en USD",
+      icon: <ChartNoAxesCombined />,
+      amount: USD.pnl,
+      currency: "USD",
+      percent: USD.percent,
+      detail:
+        investmentEUR === null
+          ? "Pendiente de cotización"
+          : signed(investmentEUR) + " al cambio actual",
+    },
+    {
+      label: "Efecto de la divisa",
+      icon: <ArrowLeftRight />,
+      amount: currencyEffectEUR,
+      currency: "EUR",
+      percent: null,
+      detail: hide
+        ? "Cambio EUR/USD"
+        : Math.abs(currencyEffectEUR) < 0.005
+          ? "Sin efecto del cambio"
+          : currencyEffectEUR > 0
+            ? "El cambio te favorece"
+            : "El cambio te perjudica",
+    },
+    {
+      label: "Resultado final en EUR",
+      icon: <Equal />,
+      amount: EUR.pnl,
+      currency: "EUR",
+      percent: EUR.percent,
+      detail: "Incluye el efecto de la divisa",
+    },
+  ];
+
   const date = (v: string) =>
     new Date(v + "T12:00Z").toLocaleDateString("es-ES", {
       dateStyle: "medium",
@@ -137,12 +194,46 @@ export function BalanceView({
           del {date(latest.date)}.
         </div>
       )}
+      <section
+        className="panel attribution"
+        aria-label="Desglose del resultado"
+      >
+        <div className="indicators">
+          {indicators.map(
+            ({ label, icon, amount, currency, percent, detail }) => (
+              <div key={label}>
+                <h2>
+                  {icon}
+                  {label}
+                </h2>
+                <div className={"price " + (hide ? "" : tone(amount ?? 0))}>
+                  {signed(amount, currency)}
+                  {!hide && percent !== null && (
+                    <span className="delta">{pct(percent)}</span>
+                  )}
+                </div>
+                <small>{detail}</small>
+              </div>
+            ),
+          )}
+        </div>
+        {!hide && investmentEUR !== null && EUR.pnl !== null && (
+          <div className="reconcile">
+            <span>Desglose en euros</span>
+            <b>
+              {money(investmentEUR, "EUR")} {currencyEffectEUR < 0 ? "−" : "+"}{" "}
+              {money(Math.abs(currencyEffectEUR), "EUR")} ={" "}
+              {money(EUR.pnl, "EUR")}
+            </b>
+          </div>
+        )}
+      </section>
       <div className="balances">
         {(["USD", "EUR"] as Currency[]).map((cur) => {
           const r = report[cur];
           const amount = (n: number | null) =>
             n === null ? "—" : hide ? "••••" : money(n, cur);
-          const loss = r.pnl !== null && r.pnl < 0;
+
           return (
             <section className="panel balance" key={cur}>
               <div className="between">
@@ -151,23 +242,6 @@ export function BalanceView({
                   {cur === "USD" ? "Dólares" : "Euros"}
                 </h2>
                 <small>{cur}</small>
-              </div>
-              <div className="result">
-                <p>
-                  {r.pnl === null
-                    ? "Resultado total"
-                    : loss
-                      ? "Pérdida total"
-                      : r.pnl > 0
-                        ? "Ganancia total"
-                        : "Resultado total"}
-                </p>
-                <div className={"price " + tone(r.pnl ?? 0)}>
-                  {amount(r.pnl)}
-                  {!hide && r.percent !== null && (
-                    <span className="delta">{pct(r.percent)}</span>
-                  )}
-                </div>
               </div>
               <div className="net">
                 <div>
@@ -229,10 +303,11 @@ export function BalanceView({
           pendientes.
         </p>
         <p>
-          Cada ingreso y retirada se convierte al cambio del extracto o, si
-          falta, al último cambio del BCE disponible en esa fecha. El patrimonio
-          se convierte al cambio de referencia más reciente. Por eso las
-          rentabilidades en euros y dólares pueden diferir.
+          Para calcular el efecto de la divisa, convertimos las aportaciones
+          netas en dólares al último cambio del BCE y restamos lo que aportaste
+          en euros al cambio de cada movimiento. Para los cambios históricos
+          usamos el extracto y, cuando falta el dato, la última referencia del
+          BCE disponible en esa fecha. Los importes se redondean al mostrarlos.
         </p>
       </section>
     </>

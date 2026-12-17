@@ -1079,13 +1079,78 @@ td small {
   background: #75adff19;
   color: #95c4ff;
 }
-.balance .result {
-  padding: 24px 0 20px;
+.balance .net {
+  margin-top: 20px;
 }
-.balance .price {
-  margin-top: 5px;
-  font-size: clamp(25px, 3vw, 38px);
+.attribution {
+  margin-bottom: 20px;
+  background: linear-gradient(112deg, #1d2831, #151b25 50%);
+}
+.indicators {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 24px 0;
+}
+.indicators > div {
+  padding: 0 clamp(16px, 2vw, 30px);
+  border-right: 1px solid #303846;
+}
+.indicators > div:last-child {
+  border: 0;
+}
+.indicators h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  letter-spacing: -0.25px;
+}
+.indicators svg {
+  color: var(--lime);
+}
+.indicators .price {
+  margin: 12px 0 7px;
+  font-size: clamp(23px, 2.1vw, 32px);
+  white-space: nowrap;
   flex-wrap: wrap;
+  gap: 8px;
+}
+.indicators .delta {
+  letter-spacing: 0;
+}
+.reconcile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+  padding: 15px;
+  background: #0f151e;
+}
+.reconcile span {
+  color: var(--faint);
+}
+.reconcile b {
+  text-align: center;
+}
+@media (max-width: 850px) {
+  .indicators {
+    grid-template-columns: 1fr;
+    padding: 0 16px;
+  }
+  .indicators > div {
+    padding: 16px 0;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .indicators .price {
+    margin: 6px 0;
+  }
+  .reconcile {
+    font-size: 12px;
+  }
 }
 .balance .net {
   display: grid;
