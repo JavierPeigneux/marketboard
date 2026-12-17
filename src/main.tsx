@@ -44,12 +44,13 @@ import {
   type Position,
 } from "./portfolio";
 import { day, ny, snapshots, session, type Keys, type Period } from "./market";
+import { BalanceView } from "./BalanceView";
 import { Realized } from "./realized";
 import { useMarket } from "./feed";
 const storage = "marketboard.v1";
 const today = ny(Date.now());
 const periods: Period[] = ["1D", "1S", "1M", "1A", "Rango"];
-const nav = ["Cartera", "Watchlist", "Historial"];
+const nav = ["Cartera", "Watchlist", "Historial", "Balance"];
 const logoColors = [
   "#87a0ff",
   "#fb9d63",
@@ -348,7 +349,11 @@ function App() {
                 className={tab === i ? "active" : ""}
                 onClick={() => chooseTab(i)}
               >
-                {[<Wallet />, <Star />, <History />][i]}
+                {
+                  [<Wallet />, <Star />, <History />, <ChartNoAxesCombined />][
+                    i
+                  ]
+                }
                 {v}
               </button>
             ))}
@@ -379,15 +384,26 @@ function App() {
         )}
         <div className="between heading">
           <div>
-            <h1>{["Mi cartera", "Watchlist", "Historial de ventas"][tab]}</h1>
+            <h1>
+              {
+                [
+                  "Mi cartera",
+                  "Watchlist",
+                  "Historial de ventas",
+                  "Balance total",
+                ][tab]
+              }
+            </h1>
             <p>
-              {tab === 2
-                ? "Lotes cerrados · Resultado bruto por moneda"
-                : demo
-                  ? "Simulación · USD"
-                  : keys
-                    ? "USD · IEX en directo · SIP con ≥15 min de retraso · Actualización cada minuto"
-                    : "Datos locales · Conecta Alpaca para ver precios"}
+              {tab === 3
+                ? "Desde la primera aportación · USD y EUR"
+                : tab === 2
+                  ? "Lotes cerrados · Resultado bruto por moneda"
+                  : demo
+                    ? "Simulación · USD"
+                    : keys
+                      ? "USD · IEX en directo · SIP con ≥15 min de retraso · Actualización cada minuto"
+                      : "Datos locales · Conecta Alpaca para ver precios"}
             </p>
           </div>
           <div className="actions">
@@ -400,13 +416,15 @@ function App() {
               <Upload />
               Importar CSV
             </button>
-            <button
-              className="primary"
-              onClick={() => (tab === 0 ? add() : open("watch"))}
-            >
-              <Plus />
-              {tab === 0 ? "Añadir posición" : "Añadir valor"}
-            </button>
+            {tab !== 3 && (
+              <button
+                className="primary"
+                onClick={() => (tab === 0 ? add() : open("watch"))}
+              >
+                <Plus />
+                {tab === 0 ? "Añadir posición" : "Añadir valor"}
+              </button>
+            )}
           </div>
         </div>
         {error && !demo && <p className="warn">{error}</p>}
@@ -445,7 +463,22 @@ function App() {
             )}
           </>
         )}
-        {tab !== 2 ? (
+        {tab === 3 ? (
+          <BalanceView
+            movements={active.movements}
+            connected={!!keys}
+            hide={hide}
+            market={
+              positions.length === 0
+                ? 0
+                : complete && us.length === positions.length
+                  ? total
+                  : null
+            }
+            invested={cost}
+            onImport={() => open("import")}
+          />
+        ) : tab !== 2 ? (
           <>
             <div className="columns">
               <section className="panel graph">
@@ -1196,6 +1229,7 @@ function App() {
                 };
                 commit({
                   ...book,
+                  movements: undefined,
                   positions: [
                     p,
                     ...book.positions.filter((x) => x.symbol !== draft),
@@ -1255,6 +1289,7 @@ function App() {
                 ) {
                   commit({
                     ...book,
+                    movements: undefined,
                     positions: book.positions.filter((x) => x.symbol !== draft),
                   });
                   close();
@@ -1299,7 +1334,11 @@ function App() {
               <p>
                 {report.book.sales.length} lotes vendidos · {report.income}{" "}
                 dividendos u otros ingresos · {report.operations} filas de
-                cartera · {report.ignored} omitidas
+                cartera · {report.ignored} omitidas{" "}
+                {report.book.movements &&
+                  " · " +
+                    report.book.movements.length +
+                    " movimientos para Balance"}
               </p>
               <div className="warn">
                 {report.operations
@@ -1322,7 +1361,13 @@ function App() {
                   commit(merge(book, report));
                   real();
                   navigate(
-                    report.operations ? 0 : report.book.sales.length ? 2 : 1,
+                    report.book.movements && tab === 3
+                      ? 3
+                      : report.operations
+                        ? 0
+                        : report.book.sales.length
+                          ? 2
+                          : 1,
                   );
                   close();
                   notify("CSV importado en este navegador");

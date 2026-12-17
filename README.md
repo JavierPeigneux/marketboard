@@ -16,3 +16,9 @@ El ejemplo usa datos ficticios. Para comenzar, importa un CSV o añade una posic
 ## Desarrollo
 
 Con Node 24 o superior, ejecuta `npm ci`, `npm run dev`, `npm test` y `npm run build`. Pages publica únicamente `dist` tras superar pruebas y compilación en main.
+
+## Balance
+
+Importa el historial completo de operaciones desde el saldo inicial cero, con Type, Total Amount, Currency y FX Rate. La pestaña Balance reconstruye el efectivo con compras, ventas, dividendos, ingresos y retiradas. El resultado resta las aportaciones netas al valor de las acciones más el efectivo. La rentabilidad simple se calcula sobre dichas aportaciones. Para evitar descuadres, tras una edición manual de posiciones hay que importar de nuevo el extracto completo para actualizar el balance.
+
+Las aportaciones se convierten al cambio histórico del extracto o al del BCE en esa fecha. El patrimonio se convierte al último cambio de referencia disponible. El navegador consulta a Frankfurter solo la serie EUR/USD del BCE desde diez días antes del inicio del informe. Los importes, símbolos y credenciales de Alpaca no se envían a ese servicio.

@@ -1052,3 +1052,119 @@ td small {
   color: var(--lime);
   flex-shrink: 0;
 }
+.balances {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.balance,
+.method {
+  padding: 25px;
+}
+.balance h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.balance h2 span {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: #b4f56b19;
+  color: var(--lime);
+  border-radius: 11px;
+}
+.balance:nth-child(2) h2 span {
+  background: #75adff19;
+  color: #95c4ff;
+}
+.balance .result {
+  padding: 24px 0 20px;
+}
+.balance .price {
+  margin-top: 5px;
+  font-size: clamp(25px, 3vw, 38px);
+  flex-wrap: wrap;
+}
+.balance .net {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 16px;
+  background: #0f151e;
+  border-radius: 12px;
+}
+.net b {
+  display: block;
+  margin-top: 6px;
+  letter-spacing: -0.4px;
+  font-size: clamp(16px, 1.7vw, 23px);
+}
+.balanceRows .between {
+  padding: 9px 0;
+  color: #aab5c5;
+  font-size: 13px;
+}
+.balanceRows .between:nth-child(3n) {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  color: white;
+}
+.balanceRows .between:nth-child(3n + 1) {
+  margin-top: 15px;
+}
+.balanceRows b {
+  color: #e5ebf5;
+  white-space: nowrap;
+}
+.method {
+  margin-top: 20px;
+}
+.method p {
+  margin-top: 10px;
+}
+.method button {
+  font-size: 12px;
+  color: var(--lime);
+}
+@media (max-width: 1100px) {
+  nav {
+    gap: 7px;
+  }
+  nav button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 910px) {
+  nav svg {
+    display: none;
+  }
+  .balances {
+    gap: 12px;
+  }
+  .balance {
+    padding: 16px;
+  }
+}
+@media (max-width: 750px) {
+  .balances {
+    grid-template-columns: 1fr;
+  }
+  .method {
+    padding: 16px;
+  }
+  .method .between {
+    flex-wrap: wrap;
+  }
+  nav button {
+    padding: 0 2px;
+    font-size: 12px;
+  }
+  .balance .net {
+    padding: 12px;
+  }
+  .balance .net p {
+    font-size: 12px;
+  }
+}
