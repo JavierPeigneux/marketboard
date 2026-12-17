@@ -1,1 +1,1093 @@
-import {createRoot} from "react-dom/client";createRoot(document.getElementById("root")!).render(<h1>Marketboard</h1>)
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  CalendarRange,
+  ChevronRight,
+  RefreshCw,
+  Plus,
+  Upload,
+  Star,
+  X,
+  Search,
+  Wallet,
+  Activity,
+  History,
+  Eye,
+  EyeOff,
+  Pencil,
+  Trash2,
+  Plug,
+  Check,
+  ChartNoAxesCombined,
+  ArrowUpDown,
+  ArrowRight,
+  LockKeyhole,
+} from "lucide-react";
+import "@fontsource-variable/inter/index.css";
+import "./style.css";
+import { Chart, Mini, money, pct, tone } from "./chart";
+import { companies, sample } from "./demo";
+import {
+  empty,
+  merge,
+  numberOf,
+  parseCSV,
+  valid,
+  type Book,
+  type Position,
+} from "./portfolio";
+import { day, ny, snapshots, type Keys, type Period } from "./market";
+import { useMarket } from "./feed";
+const storage = "marketboard.v1";
+const today = ny(Date.now());
+const periods: Period[] = ["1D", "1S", "1M", "1A", "Rango"];
+const nav = ["Cartera", "Watchlist", "Historial"];
+const logoColors = [
+  "#87a0ff",
+  "#fb9d63",
+  "#53d8ca",
+  "#d49afc",
+  "#97d4ff",
+  "#f299ad",
+];
+function Logo({ s }: { s: string }) {
+  const color =
+    (
+      {
+        NVDA: "#a9e85a",
+        MSFT: "#79baff",
+        AAPL: "#fafafa",
+        AMZN: "#ffab42",
+        GOOGL: "#88acff",
+        META: "#6298ff",
+        TSLA: "#ff6378",
+      } as Record<string, string>
+    )[s] || logoColors[s.charCodeAt(0) % 6];
+  return (
+    <span className="logo" style={{ color, background: color + "18" }}>
+      {s === "MSFT" ? (
+        <i className="windows" />
+      ) : s === "NVDA" ? (
+        <Eye size={23} strokeWidth={2.6} />
+      ) : s === "META" ? (
+        "∞"
+      ) : s === "AMZN" ? (
+        "a"
+      ) : (
+        s[0]
+      )}
+    </span>
+  );
+}
+function Delta({ n }: { n: number }) {
+  return (
+    <span className={"delta " + tone(n)}>
+      {n < 0 ? <ArrowDownRight /> : <ArrowUpRight />}
+      {pct(n)}
+    </span>
+  );
+}
+function Modal({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+    ref.current
+      ?.querySelector<HTMLInputElement>(
+        "input:not([type=file]):not([readonly])",
+      )
+      ?.focus();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
+    >
+      <div className="inside">
+        <div className="between">
+          <h2>{title}</h2>
+          <button className="icon" aria-label="Cerrar" onClick={close}>
+            <X />
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+function App() {
+  const [book, save] = useState<Book>(
+    () => JSON.parse(localStorage.getItem(storage) ?? "null") ?? empty(),
+  );
+  const [keys, connect] = useState<Keys | null>(() =>
+    JSON.parse(sessionStorage.getItem(storage) ?? "null"),
+  );
+  const [demo, preview] = useState(!localStorage.getItem(storage) && !keys);
+  const [tab, navigate] = useState(() =>
+    book.positions.length || !book.watch.length ? 0 : 1,
+  );
+  const [modal, open] = useState("");
+  const [msg, message] = useState("");
+  const [busy, wait] = useState(false);
+  const [selected, select] = useState("");
+  const [period, range] = useState<Period>("1M");
+  const [from, start] = useState(ny(Date.now() - day * 90)),
+    [to, end] = useState(today);
+  const [hide, mask] = useState(false);
+  const [query, search] = useState("");
+  const [sort, order] = useState(""),
+    [reverse, flip] = useState(false);
+  const [report, review] = useState<ReturnType<typeof parseCSV>>();
+  const [editing, edit] = useState<Position>();
+  const [draft, setDraft] = useState("");
+  const [notice, notify] = useState("");
+  const active = demo ? sample : book;
+  const { positions, sales, watch } = active;
+  const us = positions.filter((p) => p.currency === "USD");
+  const all = [...new Set([...us.map((p) => p.symbol), ...watch])];
+  const symbol = all.includes(selected) ? selected : (all[0] ?? "");
+  const position = us.find((p) => p.symbol === symbol);
+  const { quotes, error, loading, update, series } = useMarket(
+    all,
+    symbol,
+    keys,
+    demo,
+    period,
+    from,
+    to,
+  );
+  const quote = quotes[symbol];
+  const points = series?.points ?? [];
+  const first = points[0]?.c,
+    last = points.at(-1)?.c;
+  const change = last && first ? (last / first - 1) * 100 : 0;
+  const name = (s: string) => active.names[s] || companies[s] || s;
+  const cost = us.reduce((a, p) => a + p.qty * p.avg, 0);
+  const complete = us.length > 0 && us.every((p) => quotes[p.symbol]);
+  const daily = complete && us.every((p) => quotes[p.symbol].prev);
+  const total = complete
+    ? us.reduce((a, p) => a + p.qty * quotes[p.symbol].price, 0)
+    : 0;
+  const yesterday = daily
+    ? us.reduce((a, p) => a + p.qty * quotes[p.symbol].prev, 0)
+    : 0;
+  const amount = (n: number, c = "USD") => (hide ? "••••" : money(n, c));
+  const changeDay = (s: string) =>
+    quotes[s]?.prev ? (quotes[s].price / quotes[s].prev - 1) * 100 : NaN;
+  const close = () => {
+    open("");
+    message("");
+    review(undefined);
+    setDraft("");
+    edit(undefined);
+  };
+  function commit(b: Book) {
+    localStorage.setItem(storage, JSON.stringify(b));
+    save(b);
+  }
+  function real() {
+    preview(false);
+    select("");
+    search("");
+    navigate(book.positions.length ? 0 : 1);
+  }
+  function view(s: string) {
+    select(s);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function toggle(s: string) {
+    if (!valid(s)) return message("Escribe un símbolo de bolsa válido.");
+    const remove = book.watch.includes(s);
+    if (demo && sample.watch.includes(s)) {
+      real();
+      return notify("Ejemplo cerrado. Tu lista permanece sin cambios.");
+    }
+    const b = {
+      ...book,
+      watch: remove ? book.watch.filter((x) => x !== s) : [s, ...book.watch],
+    };
+    commit(b);
+    if (demo) {
+      real();
+      navigate(1);
+    }
+    if (!remove) select(s);
+    close();
+    notify(
+      remove ? s + " eliminado de tu watchlist" : s + " añadido a tu watchlist",
+    );
+  }
+  useEffect(() => {
+    const id = setTimeout(() => notify(""), 3500);
+    return () => clearTimeout(id);
+  }, [notice]);
+  function add(p?: Position, s = "") {
+    edit(p);
+    setDraft(p?.symbol || s);
+    open("position");
+  }
+  const sorted = (
+    tab === 1
+      ? watch.map(
+          (s) =>
+            us.find((p) => p.symbol === s) ?? {
+              symbol: s,
+              qty: 0,
+              avg: 0,
+              currency: "USD",
+              name: name(s),
+            },
+        )
+      : positions
+  ).filter((p) =>
+    (p.symbol + " " + p.name).toLowerCase().includes(query.toLowerCase()),
+  );
+  function value(p: Position) {
+    if (sort === "Hoy") return changeDay(p.symbol) || 0;
+    if (sort === "Precio") return quotes[p.symbol]?.price ?? 0;
+    if (sort === "Resultado")
+      return p.qty * ((quotes[p.symbol]?.price ?? p.avg) - p.avg);
+    return 0;
+  }
+  if (sort)
+    sorted.sort(
+      (a, b) =>
+        (reverse ? -1 : 1) *
+        (sort === "Activo"
+          ? a.symbol.localeCompare(b.symbol)
+          : value(b) - value(a)),
+    );
+  const metrics = [
+    [
+      "Valor de cartera",
+      complete ? amount(total) : "—",
+      us.length + (us.length === 1 ? " posición USD" : " posiciones USD"),
+    ],
+    ["Coste de compra", us.length ? amount(cost) : "—", "Capital invertido"],
+    [
+      "Resultado abierto",
+      complete ? amount(total - cost) : "—",
+      complete ? <Delta n={(total / cost - 1) * 100} /> : null,
+    ],
+    [
+      "Cambio diario",
+      daily ? amount(total - yesterday) : "—",
+      daily ? <Delta n={(total / yesterday - 1) * 100} /> : null,
+    ],
+  ];
+  const side = tab === 1 ? us.map((p) => p.symbol) : watch;
+  const chooseTab = (i: number) => {
+    navigate(i);
+    search("");
+    if (i !== 2) select(i === 1 ? (watch[0] ?? "") : (us[0]?.symbol ?? ""));
+  };
+  return (
+    <>
+      <header>
+        <div className="shell bar">
+          <button className="brand" onClick={() => chooseTab(0)}>
+            <img src="./mark.svg" alt="" />
+            Marketboard
+          </button>
+          <nav>
+            {nav.map((v, i) => (
+              <button
+                key={i}
+                className={tab === i ? "active" : ""}
+                onClick={() => chooseTab(i)}
+              >
+                {[<Wallet />, <Star />, <History />][i]}
+                {v}
+              </button>
+            ))}
+          </nav>
+          <div className="actions">
+            <button
+              aria-label="Ocultar importes"
+              className="icon"
+              onClick={() => mask(!hide)}
+            >
+              {hide ? <EyeOff /> : <Eye />}
+            </button>
+            <button className="connect" onClick={() => open("keys")}>
+              <i className={keys ? "online" : ""} />
+              {keys ? "Alpaca IEX" : "Conectar Alpaca"}
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="shell">
+        {demo && (
+          <div className="demo">
+            <span>Vista de ejemplo · Precios y posiciones simulados</span>
+            <button onClick={real}>
+              Usar mis datos <ArrowRight />
+            </button>
+          </div>
+        )}
+        <div className="between heading">
+          <div>
+            <h1>{["Mi cartera", "Watchlist", "Historial de ventas"][tab]}</h1>
+            <p>
+              {tab === 2
+                ? "Lotes cerrados · Resultado bruto por moneda"
+                : demo
+                  ? "Simulación · USD"
+                  : keys
+                    ? "Alpaca · IEX · USD · Actualización cada minuto"
+                    : "Datos locales · Conecta Alpaca para ver precios"}
+            </p>
+          </div>
+          <div className="actions">
+            {keys && !demo && (
+              <button className="icon" aria-label="Actualizar" onClick={update}>
+                <RefreshCw className={loading ? "spin" : ""} />
+              </button>
+            )}
+            <button className="outline" onClick={() => open("import")}>
+              <Upload />
+              Importar CSV
+            </button>
+            <button
+              className="primary"
+              onClick={() => (tab === 0 ? add() : open("watch"))}
+            >
+              <Plus />
+              {tab === 0 ? "Añadir posición" : "Añadir valor"}
+            </button>
+          </div>
+        </div>
+        {error && !demo && <p className="warn">{error}</p>}
+        {tab === 0 && (
+          <>
+            <section className="metrics panel">
+              {metrics.map(([label, val, info], i) => (
+                <div key={i}>
+                  <span>{label}</span>
+                  <strong
+                    className={
+                      i === 2 && complete
+                        ? tone(total - cost)
+                        : i === 3 && daily
+                          ? tone(total - yesterday)
+                          : ""
+                    }
+                  >
+                    {val}
+                  </strong>
+                  {typeof info === "string" ? <small>{info}</small> : info}
+                </div>
+              ))}
+            </section>
+            {!us.length && (
+              <div className="warn">
+                Sin posiciones abiertas en USD. Importa compras y ventas o añade
+                las acciones que conservas con su precio medio.
+              </div>
+            )}
+            {us.length !== positions.length && (
+              <div className="warn">
+                Los totales y gráficos solo cubren USD. Las demás posiciones
+                conservan su moneda original.
+              </div>
+            )}
+          </>
+        )}
+        {tab !== 2 ? (
+          <>
+            <div className="columns">
+              <section className="panel graph">
+                {symbol ? (
+                  <>
+                    <div className="between">
+                      <div className="asset">
+                        <Logo s={symbol} />
+                        <div>
+                          <h2>{name(symbol)}</h2>
+                          <small>{symbol} · USD</small>
+                        </div>
+                      </div>
+                      <button
+                        className={
+                          "icon " + (watch.includes(symbol) ? "lime" : "")
+                        }
+                        aria-label="Alternar watchlist"
+                        onClick={() => toggle(symbol)}
+                      >
+                        <Star
+                          fill={
+                            watch.includes(symbol) ? "currentColor" : "none"
+                          }
+                        />
+                      </button>
+                    </div>
+                    <div className="between tools">
+                      <div className="price">
+                        {quote ? money(quote.price) : "—"}
+                        {points.length > 1 && <Delta n={change} />}
+                      </div>
+                      <div className="periods">
+                        {periods.map((p) => (
+                          <button
+                            key={p}
+                            className={p === period ? "chosen" : ""}
+                            onClick={() => range(p)}
+                          >
+                            {p === "Rango" && <CalendarRange />}
+                            {p}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {period === "Rango" && (
+                      <div className="dates">
+                        <input
+                          aria-label="Desde"
+                          type="date"
+                          min="2016-01-01"
+                          max={to}
+                          value={from}
+                          onChange={(e) => start(e.target.value)}
+                        />
+                        <input
+                          aria-label="Hasta"
+                          type="date"
+                          min={from}
+                          max={today}
+                          value={to}
+                          onChange={(e) => end(e.target.value)}
+                        />
+                      </div>
+                    )}
+                    {points.length ? (
+                      <Chart
+                        data={points}
+                        avg={hide ? undefined : position?.avg}
+                      />
+                    ) : (
+                      <div className="empty">
+                        <ChartNoAxesCombined />
+                        {!keys && !demo ? (
+                          <button
+                            className="outline"
+                            onClick={() => open("keys")}
+                          >
+                            Conectar Alpaca
+                          </button>
+                        ) : series ? (
+                          series.error || "Sin datos IEX en este intervalo"
+                        ) : (
+                          "Cargando gráfico…"
+                        )}
+                      </div>
+                    )}
+                    <div className="foot">
+                      <span>
+                        {position
+                          ? "Compra media " + amount(position.avg)
+                          : "Sin posición"}
+                        {points.length > 1 && " · Variación " + period}
+                      </span>
+                      <span>
+                        {demo
+                          ? "Simulación"
+                          : quote
+                            ? "Precio · " +
+                              new Date(quote.time).toLocaleString("es-ES", {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              })
+                            : "Sin precio"}
+                        {period === "1D" && points.length > 0
+                          ? " · " + ny(points[0].t) + " NY"
+                          : ""}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="empty">
+                    <Activity />
+                    Selecciona un valor para ver su gráfico
+                    <button className="outline" onClick={() => open("watch")}>
+                      Añadir a watchlist
+                    </button>
+                  </div>
+                )}
+              </section>
+              <section className="panel side">
+                <div className="between">
+                  <h2>{tab === 1 ? "Mis posiciones" : "Watchlist"}</h2>
+                  <button
+                    className="icon"
+                    aria-label="Añadir"
+                    onClick={() => (tab === 1 ? add() : open("watch"))}
+                  >
+                    <Plus />
+                  </button>
+                </div>
+                {side.slice(0, 5).map((s) => (
+                  <button
+                    key={s}
+                    className={"sideRow " + (symbol === s ? "focus" : "")}
+                    onClick={() => view(s)}
+                  >
+                    <Logo s={s} />
+                    <div>
+                      <b>{s}</b>
+                      <small>{name(s)}</small>
+                    </div>
+                    <Mini data={quotes[s]?.mini ?? []} />
+                    <div>
+                      <b>{quotes[s] ? money(quotes[s].price) : "—"}</b>
+                      <small className={tone(changeDay(s))}>
+                        {isFinite(changeDay(s)) ? pct(changeDay(s)) : "—"}
+                      </small>
+                    </div>
+                  </button>
+                ))}
+                {!side.length && (
+                  <div className="empty">
+                    {tab === 1
+                      ? "Aún no hay posiciones abiertas"
+                      : "Añade valores para seguirlos"}
+                  </div>
+                )}
+                <button
+                  className="more"
+                  onClick={() => chooseTab(tab === 1 ? 0 : 1)}
+                >
+                  {tab === 1 ? "Ver cartera" : "Ver watchlist"} <ChevronRight />
+                </button>
+              </section>
+            </div>
+            <section className="panel table">
+              <div className="between">
+                <h2>
+                  {tab === 1 ? "En seguimiento" : "Posiciones"}{" "}
+                  <small>{sorted.length}</small>
+                </h2>
+                <label className="search">
+                  <Search />
+                  <input
+                    placeholder="Buscar valor"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      {[
+                        "Activo",
+                        "Precio",
+                        "Hoy",
+                        "1 mes",
+                        "Cantidad",
+                        "Compra media",
+                        "Valor",
+                        "Resultado",
+                        "",
+                      ].map((h) => (
+                        <th key={h}>
+                          {["Activo", "Precio", "Hoy", "Resultado"].includes(
+                            h,
+                          ) ? (
+                            <button
+                              onClick={() => {
+                                order(h);
+                                flip(sort === h ? !reverse : false);
+                              }}
+                            >
+                              {h}
+                              <ArrowUpDown />
+                            </button>
+                          ) : (
+                            h
+                          )}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sorted.map((p) => {
+                      const s = p.symbol,
+                        q = p.currency === "USD" ? quotes[s] : undefined,
+                        gain = q ? (q.price - p.avg) * p.qty : 0;
+                      return (
+                        <tr
+                          key={s}
+                          className={symbol === s ? "focus" : ""}
+                          onClick={() => p.currency === "USD" && view(s)}
+                        >
+                          <td>
+                            <button className="asset">
+                              <Logo s={s} />
+                              <div>
+                                <b>{s}</b>
+                                <small>{p.name}</small>
+                              </div>
+                            </button>
+                          </td>
+                          <td>{q ? money(q.price) : "—"}</td>
+                          <td>{q?.prev ? <Delta n={changeDay(s)} /> : "—"}</td>
+                          <td>
+                            <Mini data={q?.mini ?? []} />
+                          </td>
+                          <td>
+                            {p.qty ? (hide ? "•••" : +p.qty.toFixed(8)) : "—"}
+                          </td>
+                          <td>{p.qty ? amount(p.avg, p.currency) : "—"}</td>
+                          <td>{p.qty && q ? amount(q.price * p.qty) : "—"}</td>
+                          <td className={tone(gain)}>
+                            {p.qty && q ? (
+                              <>
+                                {amount(gain)}
+                                <small>
+                                  {pct((q.price / p.avg - 1) * 100)}
+                                </small>
+                              </>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td onClick={(e) => e.stopPropagation()}>
+                            <div className="actions">
+                              {tab === 1 ? (
+                                <>
+                                  <button
+                                    aria-label={"Posición " + s}
+                                    className="icon"
+                                    onClick={() =>
+                                      add(!demo && p.qty ? p : undefined, s)
+                                    }
+                                  >
+                                    <Plus />
+                                  </button>
+                                  <button
+                                    aria-label={"Quitar " + s}
+                                    className="icon"
+                                    onClick={() => toggle(s)}
+                                  >
+                                    <Star fill="currentColor" />
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  aria-label={"Editar " + s}
+                                  className="icon"
+                                  onClick={() => add(demo ? undefined : p, s)}
+                                >
+                                  <Pencil />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {!sorted.length && (
+                <p className="pad">No hay valores que mostrar.</p>
+              )}
+            </section>
+          </>
+        ) : (
+          <>
+            <section className="panel history">
+              {!sales.length ? (
+                <p>
+                  Importa tu informe de ventas para consultar los lotes
+                  cerrados.
+                </p>
+              ) : (
+                <>
+                  <div className="actions">
+                    <b>{sales.length} lotes</b>
+                    {[...new Set(sales.map((s) => s.currency))].map((c) => {
+                      const sum = sales
+                        .filter((s) => s.currency === c)
+                        .reduce((a, s) => a + s.pnl, 0);
+                      return (
+                        <b key={c} className={tone(sum)}>
+                          {amount(sum, c)} {c}
+                        </b>
+                      );
+                    })}
+                  </div>
+                  <p>
+                    Las cantidades corresponden a títulos vendidos. El informe
+                    no acredita el saldo que conservas.
+                  </p>
+                  <div className="scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          {[
+                            "Valor",
+                            "Compra",
+                            "Venta",
+                            "Cantidad",
+                            "Coste unitario",
+                            "Venta unitaria",
+                            "Resultado",
+                          ].map((h) => (
+                            <th key={h}>{h}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {[...sales]
+                          .sort((a, b) => b.sold.localeCompare(a.sold))
+                          .map((s, i) => (
+                            <tr key={i}>
+                              <td>{s.symbol}</td>
+                              <td>{s.acquired}</td>
+                              <td>{s.sold}</td>
+                              <td>{hide ? "•••" : s.qty}</td>
+                              <td>{amount(s.avg, s.currency)}</td>
+                              <td>{amount(s.proceeds / s.qty, s.currency)}</td>
+                              <td className={tone(s.pnl)}>
+                                {amount(s.pnl, s.currency)}
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </section>
+          </>
+        )}
+        <footer>
+          <span>
+            <LockKeyhole /> Cartera guardada en este navegador
+          </span>
+          <button
+            onClick={() => {
+              preview(!demo);
+              select("");
+              navigate(0);
+            }}
+          >
+            {demo ? "Salir del ejemplo" : "Ver ejemplo"}
+          </button>
+        </footer>
+      </main>
+      {notice && (
+        <div role="status" className="toast">
+          {notice}
+        </div>
+      )}
+      {modal === "keys" && (
+        <Modal title="Alpaca · Paper Trading" close={close}>
+          {keys ? (
+            <>
+              <p>
+                Conexión de datos IEX activa en esta pestaña. Las cotizaciones
+                pueden diferir del mercado consolidado.
+              </p>
+              <button
+                className="outline"
+                onClick={() => {
+                  sessionStorage.removeItem(storage);
+                  connect(null);
+                  close();
+                }}
+              >
+                Desconectar
+              </button>
+            </>
+          ) : (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                const k = {
+                  id: String(f.get("id")).trim(),
+                  secret: String(f.get("secret")).trim(),
+                };
+                if (!k.id.startsWith("PK"))
+                  return message(
+                    "Usa exclusivamente una clave Paper que empiece por PK.",
+                  );
+                wait(true);
+                try {
+                  await snapshots(["AAPL"], k);
+                  sessionStorage.setItem(storage, JSON.stringify(k));
+                  connect(k);
+                  real();
+                  close();
+                  notify("Alpaca conectada");
+                } catch (err) {
+                  message((err as Error).message);
+                } finally {
+                  wait(false);
+                }
+              }}
+            >
+              <p>
+                En el{" "}
+                <a
+                  href="https://app.alpaca.markets/dashboard/overview"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  panel de Alpaca
+                </a>
+                , busca API Keys dentro de Paper Trading. Usa solo claves de
+                simulación.
+              </p>
+              <label>
+                API Key ID
+                <input
+                  autoComplete="off"
+                  name="id"
+                  placeholder="PK…"
+                  required
+                />
+              </label>
+              <label>
+                Secret Key
+                <input
+                  type="password"
+                  autoComplete="off"
+                  name="secret"
+                  required
+                />
+              </label>
+              <p>
+                Se guardan durante esta sesión de pestaña y solo se envían a
+                data.alpaca.markets para leer cotizaciones IEX. Puedes
+                desconectar en cualquier momento.
+              </p>
+              <button disabled={busy} className="primary">
+                <Plug />
+                {busy ? "Validando…" : "Conectar"}
+              </button>
+            </form>
+          )}
+          {msg && <p className="red">{msg}</p>}
+        </Modal>
+      )}
+      {modal === "watch" && (
+        <Modal title="Añadir a watchlist" close={close}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              toggle(draft);
+            }}
+          >
+            <label>
+              Símbolo de EE. UU.
+              <input
+                autoFocus
+                placeholder="Ej. AMD"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value.toUpperCase().trim())}
+              />
+            </label>
+            <div className="suggest">
+              {Object.entries({ ...companies, ...book.names })
+                .filter(([s, n]) => (s + " " + n).toUpperCase().includes(draft))
+                .slice(0, 6)
+                .map(([s, n]) => (
+                  <button type="button" key={s} onClick={() => setDraft(s)}>
+                    <Logo s={s} />
+                    <b>{s}</b>
+                    <small>{n}</small>
+                    {book.watch.includes(s) && <Check />}
+                  </button>
+                ))}
+            </div>
+            <button
+              className="primary"
+              disabled={!draft || book.watch.includes(draft)}
+            >
+              {book.watch.includes(draft)
+                ? "Ya en seguimiento"
+                : "Añadir " + draft}
+            </button>
+          </form>
+          {msg && <p className="red">{msg}</p>}
+        </Modal>
+      )}
+      {modal === "position" && (
+        <Modal
+          title={editing ? "Editar posición" : "Añadir posición"}
+          close={close}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              try {
+                if (!valid(draft)) throw Error("Símbolo no válido");
+                const qty = numberOf(String(f.get("qty"))),
+                  avg = numberOf(String(f.get("avg")));
+                if (qty <= 0 || avg <= 0) throw Error("Usa valores positivos.");
+                const p = {
+                  qty,
+                  avg,
+                  name: book.names[draft] || companies[draft] || draft,
+                  currency: editing?.currency ?? "USD",
+                  symbol: draft,
+                };
+                commit({
+                  ...book,
+                  positions: [
+                    p,
+                    ...book.positions.filter((x) => x.symbol !== draft),
+                  ],
+                });
+                real();
+                navigate(0);
+                select(draft);
+                close();
+              } catch (err) {
+                message((err as Error).message);
+              }
+            }}
+          >
+            <label>
+              Símbolo
+              <input
+                required
+                readOnly={!!editing}
+                placeholder="Ej. AAPL"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value.toUpperCase().trim())}
+              />
+            </label>
+            <label>
+              Acciones actuales
+              <input
+                name="qty"
+                required
+                inputMode="decimal"
+                defaultValue={editing?.qty}
+              />
+            </label>
+            <label>
+              Precio medio de compra ({editing?.currency ?? "USD"})
+              <input
+                name="avg"
+                required
+                inputMode="decimal"
+                defaultValue={editing?.avg}
+              />
+            </label>
+            <p>
+              Introduce el saldo completo de la posición. Sustituye la cantidad
+              y el coste anteriores de ese símbolo.
+            </p>
+            <button className="primary">Guardar posición</button>
+          </form>
+          {editing && (
+            <button
+              className="red remove"
+              onClick={() => {
+                if (
+                  confirm(
+                    "¿Eliminar la posición " + draft + " de este navegador?",
+                  )
+                ) {
+                  commit({
+                    ...book,
+                    positions: book.positions.filter((x) => x.symbol !== draft),
+                  });
+                  close();
+                }
+              }}
+            >
+              <Trash2 /> Eliminar posición
+            </button>
+          )}
+          {msg && <p className="red">{msg}</p>}
+        </Modal>
+      )}
+      {modal === "import" && (
+        <Modal title="Importar CSV" close={close}>
+          <p>
+            Se lee en tu navegador. Admite informes de ventas, operaciones
+            BUY/SELL y posiciones con columnas Symbol, Quantity, Average Price,
+            Currency.
+          </p>
+          <label className="file">
+            <Upload />
+            Elegir CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                review(undefined);
+                message("");
+                if (!file) return;
+                try {
+                  review(parseCSV(await file.text()));
+                } catch (err) {
+                  message((err as Error).message);
+                }
+              }}
+            />
+          </label>
+          {msg && <p className="red">{msg}</p>}
+          {report && (
+            <>
+              <p>
+                {report.book.sales.length} lotes vendidos · {report.income}{" "}
+                dividendos u otros ingresos · {report.operations} filas de
+                cartera · {report.ignored} omitidas
+              </p>
+              <div className="warn">
+                {report.operations
+                  ? "Se reemplazarán las posiciones actuales por " +
+                    report.book.positions.length +
+                    " posiciones del archivo. Comprueba que incluye todas las compras."
+                  : "Este informe solo identifica títulos vendidos o ingresos. Se conservan tus posiciones abiertas."}
+              </div>
+              <p>
+                {report.book.sales.length
+                  ? "Se sustituirá el historial de ventas. "
+                  : ""}
+                Se añadirán hasta {report.book.watch.length} símbolos de
+                seguimiento. Las cotizaciones solo cubren valores
+                estadounidenses.
+              </p>
+              <button
+                className="primary"
+                onClick={() => {
+                  commit(merge(book, report));
+                  real();
+                  navigate(report.operations ? 0 : 1);
+                  close();
+                  notify("CSV importado en este navegador");
+                }}
+              >
+                Importar en este navegador
+              </button>
+            </>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
