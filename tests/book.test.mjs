@@ -53,3 +53,23 @@ test("group sold lots using share weights without mixing currencies", () => {
   assert.equal(groups[0].avg, 16);
   assert.equal(groups[0].pnl, -4);
 });
+test("thousands and decimal separators in both supported formats", () => {
+  const r = parseCSV(
+    "Symbol;Quantity;Average Price;Currency\nA;1.245,25;12,42;EUR\nB;1,245.25;12.42;USD",
+  );
+  assert.deepEqual(
+    r.book.positions.map((p) => p.qty),
+    [1245.25, 1245.25],
+  );
+  assert.throws(() =>
+    parseCSV("Symbol;Quantity;Average Price;Currency\nA;-24;12,42;EUR"),
+  );
+});
+test("fully sold shares disappear and repurchases reset average cost", () => {
+  const { book } = parseCSV(
+    "Date,Ticker,Type,Quantity,Price per share,Currency\n2026-03-01,ABC,BUY,1,1,USD\n2026-04-01,ABC,SELL,-1,20,USD\n2026-07-01,ABC,BUY,0.5,50,USD",
+  );
+  assert.equal(book.positions.length, 1);
+  assert.equal(book.positions[0].avg, 50);
+  assert.equal(book.positions[0].qty, 0.5);
+});

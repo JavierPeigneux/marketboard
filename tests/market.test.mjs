@@ -50,3 +50,16 @@ test("pages, last session and snapshot cost reference", async (t) => {
   assert.equal((await snapshots(["ABC"], {})).ABC.prev, 41);
   assert.equal(fake.mock.calls.length, 3);
 });
+test("requests use the market data domain, keep credentials out of URLs and report permission errors", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(new URL(url).origin, "https://data.alpaca.markets");
+    assert.ok(!url.includes("fake-secret"));
+    assert.equal(options.headers["APCA-API-SECRET-KEY"], "fake-secret");
+    assert.equal(options.redirect, "error");
+    return new Response(null, { status: 403 });
+  });
+  await assert.rejects(
+    snapshots(["ABC"], { id: "PKtest", secret: "fake-secret" }),
+    /Acceso rechazado/,
+  );
+});

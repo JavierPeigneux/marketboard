@@ -27,9 +27,11 @@ export const empty = (): Book => ({
 export const valid = (s: string) => /^[A-Z][A-Z0-9.-]{0,14}$/.test(s);
 export function numberOf(value: string) {
   const raw = value.trim().replace(/[$€£\s]|USD|EUR|GBP/g, "");
-  const n = Number(
-    raw.includes(".") ? raw.replaceAll(",", "") : raw.replace(",", "."),
-  );
+  const decimalComma = raw.lastIndexOf(",") > raw.lastIndexOf(".");
+  const normalized = decimalComma
+    ? raw.replaceAll(".", "").replace(",", ".")
+    : raw.replaceAll(",", "");
+  const n = Number(normalized);
   if (!raw || !Number.isFinite(n)) throw Error("Importe incorrecto: " + value);
   return n;
 }
@@ -38,13 +40,14 @@ export function trade(pos: Position[], p: Position, sell = false) {
   if (old && old.currency !== p.currency)
     throw Error("Dos monedas para " + p.symbol + ". Revisa la divisa.");
   const qty = (old?.qty ?? 0) + (sell ? -p.qty : p.qty);
-  if (qty < -1e-8) throw Error("Faltan compras anteriores de " + p.symbol);
+  if (sell && (!old || qty < -1e-10))
+    throw Error("Faltan compras anteriores de " + p.symbol);
   const avg = sell
     ? old!.avg
     : ((old?.qty ?? 0) * (old?.avg ?? 0) + p.qty * p.avg) / qty;
   return [
     ...pos.filter((x) => x !== old),
-    ...(qty > 1e-9 ? [{ ...p, qty, avg }] : []),
+    ...(qty > 1e-10 ? [{ ...p, qty, avg }] : []),
   ];
 }
 export function parseCSV(raw: string) {
@@ -104,8 +107,9 @@ export function parseCSV(raw: string) {
       income++;
       continue;
     }
-    const qty = Math.abs(numberOf(get("quantity", "qty", "shares")));
-    if (!qty) throw Error("Cantidad nula en " + symbol);
+    const units = numberOf(get("quantity", "qty", "shares", "shares held"));
+    const qty = /\bSELL\b/.test(type) ? Math.abs(units) : units;
+    if (qty <= 0) throw Error("La cantidad debe ser positiva en " + symbol);
     const cost = get("cost basis", "total cost");
     const avg = cost
       ? numberOf(cost) / qty
@@ -125,7 +129,14 @@ export function parseCSV(raw: string) {
     if (mode === "sales") {
       const sold = get("date sold"),
         acquired = get("date acquired");
-      if (!sold || !acquired) throw Error("Lote sin fechas en " + symbol);
+      if (
+        ![sold, acquired].every(
+          (v) =>
+            /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)),
+        ) ||
+        sold < acquired
+      )
+        throw Error("Revisa las fechas del lote de " + symbol);
       b.sales.push({
         ...p,
         sold,

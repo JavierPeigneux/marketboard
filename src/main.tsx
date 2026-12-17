@@ -171,7 +171,9 @@ function App() {
       .includes(query.toLowerCase());
   const us = positions.filter((p) => p.currency === "USD");
   const all = [...new Set([...us.map((p) => p.symbol), ...watch])];
-  const symbol = all.includes(selected) ? selected : (all[0] ?? "");
+  const symbol = all.includes(selected)
+    ? selected
+    : ((tab === 1 ? watch[0] : us[0]?.symbol) ?? all[0] ?? "");
   const closed = groups.find(
     (g) => g.symbol === symbol && g.currency === "USD",
   );
@@ -410,8 +412,8 @@ function App() {
             </section>
             {!us.length && (
               <div className="warn">
-                Sin posiciones abiertas en USD. Importa compras y ventas o añade
-                las acciones que conservas con su precio medio.
+                No hay posiciones en USD registradas. Importa compras y ventas o
+                añade las acciones que conservas con su precio medio.
               </div>
             )}
             {us.length !== positions.length && (
@@ -523,7 +525,7 @@ function App() {
                       <span>
                         {position
                           ? "Compra media " + amount(position.avg)
-                          : "Sin posición"}
+                          : "Sin posición registrada"}
                         {points.length > 1 && " · Variación " + period}
                       </span>
                       <span>
@@ -951,7 +953,11 @@ function App() {
                   );
                 wait(true);
                 try {
-                  await snapshots(["AAPL"], k);
+                  const check = await snapshots(["AAPL"], k);
+                  if (!check.AAPL)
+                    throw Error(
+                      "Alpaca no ha devuelto un precio de prueba. Inténtalo más tarde.",
+                    );
                   sessionStorage.setItem(storage, JSON.stringify(k));
                   connect(k);
                   real();
