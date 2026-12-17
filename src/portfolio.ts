@@ -1,3 +1,4 @@
+import { kinds, type Movement } from "./balance.ts";
 import Papa from "papaparse";
 export type Position = {
   symbol: string;
@@ -13,6 +14,7 @@ export type Sale = Position & {
   proceeds: number;
 };
 export type Book = {
+  movements?: Movement[];
   positions: Position[];
   sales: Sale[];
   watch: string[];
@@ -69,6 +71,8 @@ export function parseCSV(raw: string) {
     income = 0,
     mode = "",
     ignored = 0;
+  const movements: Movement[] = [];
+  let complete = true;
   const currencies = new Set<string>();
   for (const row of rows.data) {
     const cols = row.map((c) => c.trim().toLowerCase());
@@ -88,6 +92,32 @@ export function parseCSV(raw: string) {
       row[fields.findIndex((c) => keys.includes(c))]?.trim() ?? "";
     const symbol = get("symbol", "ticker").toUpperCase();
     const type = get("type").toUpperCase();
+    if (mode === "trades") {
+      const kind = kinds[type.split(" - ")[0] as keyof typeof kinds];
+      const currency = get("currency").toUpperCase();
+      const total = get("total amount");
+      const date = get("date", "time").slice(0, 10);
+      if (
+        !kind ||
+        !total ||
+        !["USD", "EUR"].includes(currency) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date)
+      )
+        complete = false;
+      else {
+        const fx = get("fx rate");
+        movements.push({
+          date,
+          kind,
+          currency: currency as Movement["currency"],
+          amount: Math.abs(numberOf(total)),
+          fx: fx ? numberOf(fx) : undefined,
+        });
+        if (kind === "dividend") income++;
+        if (kind === "dividend" || kind === "deposit" || kind === "withdrawal")
+          continue;
+      }
+    }
     if (mode === "trades" && !/\b(BUY|SELL)\b/.test(type)) {
       if (/SPLIT|MERG|TRANSFER|SPIN|EXCHANGE|CONVERSION/.test(type))
         throw Error("Revisa la operación corporativa: " + type);
@@ -155,6 +185,8 @@ export function parseCSV(raw: string) {
     throw Error("No encuentro posiciones ni operaciones compatibles.");
   for (const op of ops.sort((a, b) => a.date - b.date))
     b.positions = trade(b.positions, op.p, op.sell);
+  if (complete && movements.some((m) => m.kind === "deposit"))
+    b.movements = movements;
   b.watch = Object.keys(b.names).filter(
     (s) => !currencies.has(s) && !b.positions.some((p) => p.symbol === s),
   );
@@ -166,6 +198,7 @@ export function merge(
 ): Book {
   const { book, operations } = source;
   return {
+    movements: operations ? book.movements : previous.movements,
     positions: operations ? book.positions : previous.positions,
     sales: book.sales.length ? book.sales : previous.sales,
     watch: [...new Set([...previous.watch, ...book.watch])],
