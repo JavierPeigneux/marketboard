@@ -45,6 +45,7 @@ import {
   type Position,
 } from "./portfolio";
 import { day, ny, snapshots, session, type Keys, type Period } from "./market";
+import { Allocation } from "./PortfolioChart";
 import { BalanceView } from "./BalanceView";
 import { Realized } from "./realized";
 import { useMarket } from "./feed";
@@ -277,7 +278,11 @@ function App() {
   }
   function view(s: string) {
     select(s);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    requestAnimationFrame(() =>
+      document
+        .querySelector(".graph")
+        ?.scrollIntoView({ block: "start", behavior: "smooth" }),
+    );
   }
   function toggle(s: string) {
     if (!valid(s)) return message("Escribe un símbolo de bolsa válido.");
@@ -484,6 +489,12 @@ function App() {
                 </div>
               ))}
             </section>
+            <Allocation
+              positions={us}
+              quotes={quotes}
+              name={name}
+              hide={hide}
+            />
             {!us.length && (
               <div className="warn">
                 No hay posiciones en USD registradas. Importa compras y ventas o
