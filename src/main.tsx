@@ -38,6 +38,7 @@ import {
   parseCSV,
   summarizeSales,
   compareValue,
+  compareGross,
   valid,
   type Book,
   type Position,
@@ -152,6 +153,13 @@ function App() {
   const [modal, open] = useState("");
   const [msg, message] = useState("");
   const [busy, wait] = useState(false);
+  const historyKey = storage + ".historyOrder";
+  const [grossOrder, setGrossOrder] = useState<
+    "ascending" | "descending" | undefined
+  >(() => {
+    const saved = localStorage.getItem(historyKey);
+    return saved === "ascending" || saved === "descending" ? saved : undefined;
+  });
   const [grouped, group] = useState(true);
   const [selected, select] = useState("");
   const [period, range] = useState<Period>("1M");
@@ -176,6 +184,10 @@ function App() {
     (s.symbol + " " + (active.names[s.symbol] || ""))
       .toLowerCase()
       .includes(query.toLowerCase());
+  const historyRows = grouped
+    ? groups.filter(filterSales)
+    : sales.filter(filterSales).sort((a, b) => b.sold.localeCompare(a.sold));
+  if (grossOrder) historyRows.sort((a, b) => compareGross(a, b, grossOrder));
   const us = positions.filter((p) => p.currency === "USD");
   const all = [...new Set([...us.map((p) => p.symbol), ...watch])];
   const symbol = all.includes(selected)
@@ -873,6 +885,21 @@ function App() {
                       />
                     </label>
                   </div>
+                  {grossOrder && (
+                    <div className="between grossnote">
+                      <small>
+                        Importes en su moneda original, sin conversión.
+                      </small>
+                      <button
+                        onClick={() => {
+                          setGrossOrder(undefined);
+                          localStorage.removeItem(historyKey);
+                        }}
+                      >
+                        Restablecer orden
+                      </button>
+                    </div>
+                  )}
                   <div className="scroll">
                     <table>
                       <thead>
@@ -897,17 +924,41 @@ function App() {
                                 "Resultado bruto",
                               ]
                           ).map((h) => (
-                            <th key={h}>{h}</th>
+                            <th
+                              key={h}
+                              aria-sort={
+                                h === "Resultado bruto" ? grossOrder : undefined
+                              }
+                            >
+                              {h === "Resultado bruto" ? (
+                                <button
+                                  onClick={() => {
+                                    const next =
+                                      grossOrder === "descending"
+                                        ? "ascending"
+                                        : "descending";
+                                    setGrossOrder(next);
+                                    localStorage.setItem(historyKey, next);
+                                  }}
+                                >
+                                  {h}
+                                  {!grossOrder ? (
+                                    <ArrowUpDown />
+                                  ) : grossOrder === "ascending" ? (
+                                    <ArrowUp />
+                                  ) : (
+                                    <ArrowDown />
+                                  )}
+                                </button>
+                              ) : (
+                                h
+                              )}
+                            </th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
-                        {(grouped
-                          ? groups.filter(filterSales)
-                          : sales
-                              .filter(filterSales)
-                              .sort((a, b) => b.sold.localeCompare(a.sold))
-                        ).map((s, i) => (
+                        {historyRows.map((s, i) => (
                           <tr key={i}>
                             <td>
                               <button

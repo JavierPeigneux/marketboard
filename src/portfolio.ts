@@ -225,3 +225,12 @@ export function compareValue(
   if (x === null || y === null) return Number(x === null) - Number(y === null);
   return (ascending ? x - y : y - x) || a.symbol.localeCompare(b.symbol);
 }
+
+export function compareGross(
+  a: { pnl: number },
+  b: { pnl: number },
+  direction: string,
+) {
+  const difference = Math.round(a.pnl * 100) - Math.round(b.pnl * 100);
+  return direction === "ascending" ? difference : -difference;
+}

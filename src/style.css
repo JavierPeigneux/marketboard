@@ -1044,3 +1044,11 @@ th[aria-sort] button {
 td small {
   font-size: 11px;
 }
+.grossnote {
+  margin-bottom: 14px;
+  font-size: 12px;
+}
+.grossnote button {
+  color: var(--lime);
+  flex-shrink: 0;
+}

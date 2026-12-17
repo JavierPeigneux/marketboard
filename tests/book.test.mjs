@@ -88,3 +88,23 @@ test("sort by position value in both directions with missing prices last", () =>
   assert.deepEqual(order(false), ["A", "B", "C"]);
   assert.deepEqual(order(true), ["B", "A", "C"]);
 });
+import { compareGross } from "../src/portfolio.ts";
+test("gross result sorting uses signed cents for both groups and lots", () => {
+  const lots = [
+    { symbol: "A", pnl: -21 },
+    { symbol: "B", pnl: 10 },
+    { symbol: "A", pnl: 24 },
+    { symbol: "C", pnl: -10 },
+  ].map((s) => ({
+    ...s,
+    qty: 1,
+    avg: 30,
+    currency: "USD",
+    proceeds: 30 + s.pnl,
+  }));
+  const order = (rows, direction) =>
+    rows.toSorted((a, b) => compareGross(a, b, direction)).map((s) => s.pnl);
+  assert.deepEqual(order(lots, "descending"), [24, 10, -10, -21]);
+  assert.deepEqual(order(summarizeSales(lots), "ascending"), [-10, 3, 10]);
+  assert.equal(compareGross({ pnl: 0.1 + 0.2 }, { pnl: 0.3 }, "ascending"), 0);
+});
