@@ -1435,3 +1435,27 @@ form .remember {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.euroFund {
+  margin-bottom: 20px;
+}
+.euroFund .between,
+.fundList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.euroFund a,
+.euroFund button[aria-pressed="true"] {
+  color: var(--lime);
+}
+.euroFund iframe {
+  margin-top: 16px;
+  width: 100%;
+  height: clamp(390px, 55vh, 570px);
+  border: none;
+  display: block;
+}
+.fundList {
+  margin-top: 16px;
+}

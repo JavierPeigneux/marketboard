@@ -32,6 +32,6 @@ En Balance, el resultado de inversiones en USD se convierte al cambio de referen
 
 ## Trade Republic
 
-Abre [Marketboard para Trade Republic](https://javierpeigneux.github.io/marketboard/?trade-republic) desde el dispositivo donde quieras consultar la cartera. Guarda ese enlace para volver a la misma vista. No requiere Alpaca. Utiliza una entrada de almacenamiento local distinta de la vista general en el mismo origen web. No sincroniza datos entre dispositivos.
+Abre [Marketboard](https://javierpeigneux.github.io/marketboard/) e importa el CSV de transacciones completo en EUR. Los datos se guardan en cada navegador. La importación sustituye solo los datos de Trade Republic. Se usan compras y ventas FIFO por ISIN, separando las comisiones e impuestos según las unidades vendidas y abiertas. Se excluyen movimientos bancarios. Los totales y el reparto se muestran al coste de adquisición.
 
-Importa el CSV completo de transacciones en EUR. Se procesan las operaciones TRADING de tipo BUY y SELL por ISIN y hora, con cantidades fraccionarias y ventas FIFO. Se usa el importe de ejecución antes de gastos. Las comisiones e impuestos se reparten entre las unidades vendidas y las abiertas. El resultado neto refleja solo los gastos registrados en el archivo. La distribución se calcula a coste de compra. Se excluyen movimientos bancarios y no hay valoración en tiempo real. Cada importación sustituye los datos de Trade Republic de esa vista.
+Los ETF compatibles de Xetra tienen un gráfico en euros de TradingView en la cartera si siguen abiertos. También se pueden seguir desde Watchlist sin importar una cartera ni conectar Alpaca. El gráfico externo recibe el símbolo público del fondo, puede tener retraso y no se utiliza para calcular el valor de la cartera.

@@ -1,3 +1,5 @@
+import { fundFor } from "./etfs";
+import { FundChart } from "./EuropeanFunds";
 import { money, tone } from "./chart";
 import { republicTotals } from "./tradeRepublic";
 import type { Book } from "./portfolio";
@@ -85,7 +87,9 @@ export function RepublicView({
             {open.map((p) => (
               <article key={p.symbol}>
                 <div>
-                  <b>{p.name}</b>
+                  <b>
+                    {fundFor(p.symbol)?.ticker} {p.name}
+                  </b>
                   <small>{p.symbol}</small>
                 </div>
                 <div>
@@ -111,6 +115,10 @@ export function RepublicView({
               actuales.
             </p>
           </section>
+          {open.map((p) => {
+            const fund = fundFor(p.symbol);
+            return fund ? <FundChart key={p.symbol} fund={fund} /> : null;
+          })}
           <Allocation
             positions={open}
             currency="EUR"

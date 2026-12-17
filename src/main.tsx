@@ -50,8 +50,11 @@ import { Realized } from "./realized";
 import { useMarket } from "./feed";
 import { AlpacaConnection } from "./AlpacaConnection";
 import { RepublicView } from "./RepublicView";
-const republicMode = new URLSearchParams(location.search).has("trade-republic");
-const storage = republicMode ? "marketboard.tr.v1" : "marketboard.v1";
+import { EuropeanFunds } from "./EuropeanFunds";
+import { funds, fundFor } from "./etfs";
+const storage = "marketboard.v1";
+const initialBook =
+  localStorage.getItem(storage) ?? localStorage.getItem("marketboard.tr.v1");
 const vaultKey = storage + ".alpaca";
 const today = ny(Date.now());
 const periods: Period[] = ["1D", "1S", "1M", "1A", "Rango"];
@@ -141,16 +144,13 @@ function Modal({
 }
 function App() {
   const [book, save] = useState<Book>(
-    () => JSON.parse(localStorage.getItem(storage) ?? "null") ?? empty(),
+    () => JSON.parse(initialBook ?? "null") ?? empty(),
   );
   const [keys, connect] = useState<Keys | null>(() =>
     JSON.parse(sessionStorage.getItem(storage) ?? "null"),
   );
   const [demo, preview] = useState(
-    !republicMode &&
-      !localStorage.getItem(storage) &&
-      !keys &&
-      !localStorage.getItem(vaultKey),
+    !initialBook && !keys && !localStorage.getItem(vaultKey),
   );
   const [tab, navigate] = useState(() =>
     book.positions.length
@@ -198,11 +198,13 @@ function App() {
   const [draft, setDraft] = useState("");
   const [notice, notify] = useState("");
   const active = demo ? sample : book;
-  const { sales, watch } = active;
+  const { sales } = active;
+  const watch = active.watch.filter((s) => !fundFor(s));
+  const etfWatch = active.watch.filter((s) => fundFor(s));
+  const [chosenETF, chooseETF] = useState("");
   const positions = active.positions.filter((p) => p.source !== "tr");
   const onlyTR =
-    republicMode ||
-    (!!active.tr && !positions.length && !watch.length && !active.movements);
+    !!active.tr && !positions.length && !watch.length && !active.movements;
   const [directory, setDirectory] = useState<Names>({});
   useEffect(() => {
     if (!import.meta.env.PROD) return;
@@ -220,6 +222,9 @@ function App() {
           ...companies,
           ...directory,
           ...localNames(book, companies),
+          ...Object.fromEntries(
+            funds.map((f) => [f.ticker, f.name + " · " + f.isin + " · EUR"]),
+          ),
         })
           .filter(([s, n]) =>
             (s + " " + n).toUpperCase().includes(draft.trim()),
@@ -305,7 +310,9 @@ function App() {
         ?.scrollIntoView({ block: "start", behavior: "smooth" }),
     );
   }
-  function toggle(s: string) {
+  function toggle(input: string) {
+    const fund = fundFor(input);
+    const s = fund?.ticker ?? input;
     if (!valid(s)) return message("Escribe un símbolo de bolsa válido.");
     const remove = book.watch.includes(s);
     if (demo && sample.watch.includes(s)) {
@@ -321,7 +328,8 @@ function App() {
       real();
       navigate(1);
     }
-    if (!remove) select(s);
+    if (fund) chooseETF(s);
+    else if (!remove) select(s);
     close();
     notify(
       remove ? s + " eliminado de tu watchlist" : s + " añadido a tu watchlist",
@@ -500,7 +508,7 @@ function App() {
           </div>
         </div>
         {error && !demo && <p className="warn">{error}</p>}
-        {(active.tr || republicMode) && (tab === 0 || tab === 3) && (
+        {active.tr && (tab === 0 || tab === 3) && (
           <RepublicView book={active} hide={hide} balance={tab === 3} />
         )}
         {!onlyTR && tab === 0 && (
@@ -543,6 +551,14 @@ function App() {
               </div>
             )}
           </>
+        )}
+        {tab === 1 && (
+          <EuropeanFunds
+            key={chosenETF}
+            watch={etfWatch}
+            toggle={toggle}
+            chosen={chosenETF}
+          />
         )}
         {onlyTR && tab !== 2 ? null : tab === 3 ? (
           <BalanceView
@@ -1137,17 +1153,15 @@ function App() {
           <span>
             <LockKeyhole /> Cartera guardada en este navegador
           </span>
-          {!republicMode && (
-            <button
-              onClick={() => {
-                preview(!demo);
-                select("");
-                navigate(0);
-              }}
-            >
-              {demo ? "Salir del ejemplo" : "Ver ejemplo"}
-            </button>
-          )}
+          <button
+            onClick={() => {
+              preview(!demo);
+              select("");
+              navigate(0);
+            }}
+          >
+            {demo ? "Salir del ejemplo" : "Ver ejemplo"}
+          </button>
         </footer>
       </main>
       {notice && (
@@ -1194,10 +1208,10 @@ function App() {
             }}
           >
             <label>
-              Símbolo o empresa de EE. UU.
+              Símbolo, empresa o ETF europeo
               <input
                 autoFocus
-                placeholder="Ej. AMD o Advanced Micro Devices"
+                placeholder="Ej. AMD o VUAA"
                 value={draft}
                 onChange={(e) =>
                   setDraft(e.target.value.toUpperCase().trimStart())
@@ -1216,9 +1230,12 @@ function App() {
             </div>
             <button
               className="primary"
-              disabled={!valid(watchSymbol) || book.watch.includes(watchSymbol)}
+              disabled={
+                !valid(watchSymbol) ||
+                book.watch.includes(fundFor(watchSymbol)?.ticker ?? watchSymbol)
+              }
             >
-              {book.watch.includes(watchSymbol)
+              {book.watch.includes(fundFor(watchSymbol)?.ticker ?? watchSymbol)
                 ? "Ya en seguimiento"
                 : "Añadir " + watchSymbol}
             </button>
@@ -1237,6 +1254,10 @@ function App() {
               const f = new FormData(e.currentTarget);
               try {
                 if (!valid(draft)) throw Error("Símbolo no válido");
+                if (fundFor(draft))
+                  throw Error(
+                    "Añade el ETF en Watchlist o importa tu CSV en euros.",
+                  );
                 if (
                   book.positions.some(
                     (p) => p.source === "tr" && p.symbol === draft,
@@ -1336,9 +1357,9 @@ function App() {
       {modal === "import" && (
         <Modal title="Importar CSV" close={close}>
           <p>
-            {republicMode
-              ? "Selecciona la exportación completa de transacciones de Trade Republic en EUR."
-              : "Se lee en tu navegador. Admite Trade Republic (transacciones en EUR), informes de ventas, compras y ventas o posiciones con Symbol, Quantity, Average Price y Currency."}
+            Se lee en tu navegador. Admite Trade Republic (transacciones en
+            EUR), informes de ventas, compras y ventas o posiciones con Symbol,
+            Quantity, Average Price y Currency.
           </p>
           <label className="file">
             <Upload />
@@ -1353,10 +1374,6 @@ function App() {
                 if (!file) return;
                 try {
                   const parsed = parseCSV(await file.text());
-                  if (republicMode && !parsed.book.tr)
-                    throw Error(
-                      "Elige el CSV de transacciones de Trade Republic.",
-                    );
                   review(parsed);
                 } catch (err) {
                   message((err as Error).message);
