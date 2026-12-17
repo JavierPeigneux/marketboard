@@ -1,0 +1,18 @@
+# Marketboard
+
+[Ver el panel](https://javierpeigneux.github.io/marketboard/) · React, TypeScript y Vite.
+
+El ejemplo usa datos ficticios. Para comenzar, importa un CSV o añade una posición con el saldo completo y su coste unitario. Abre **Conectar Alpaca** e introduce claves de **Paper Trading**. Las peticiones se limitan a precios e históricos de IEX. No hay órdenes.
+
+## Datos
+
+- La cartera y la watchlist se almacenan en localStorage del navegador. Las claves Paper se guardan en sessionStorage de la pestaña. No uses claves reales ni un navegador compartido. Otras aplicaciones del mismo origen web pueden compartir el almacenamiento. Desconecta al terminar.
+- La web envía los símbolos a Alpaca. No publica las operaciones ni los importes. No subas extractos al repositorio.
+- Las cotizaciones IEX pueden diferir del mercado consolidado. El panel muestra la última operación disponible y compara con el cierre anterior de la fuente. La variación del gráfico compara el primer y último punto del intervalo. El día utiliza la última sesión con barras de cinco minutos en horario regular de Nueva York. Las series históricas se ajustan por splits.
+- Los totales cubren posiciones en USD y excluyen efectivo, dividendos, comisiones independientes, impuestos y cambio de divisa. Los gráficos muestran la evolución del precio del título.
+- **Posiciones** admite un CSV con cabecera `Symbol,Quantity,Average Price,Currency`. Para operaciones usa `Date,Ticker,Type,Quantity,Price per share,Currency` con fechas ISO y BUY/SELL. Incluye todas las compras previas. La media ponderada se mantiene al vender parcialmente. Las posiciones se sustituyen al importar el saldo o el historial completo.
+- **Income from Sells** reemplaza los lotes cerrados del historial y añade valores a seguimiento. No acredita saldos abiertos. Las filas de otros ingresos se cuentan y no modifican cantidades. Revisa los símbolos extranjeros y las operaciones corporativas antes de importar.
+
+## Desarrollo
+
+Con Node 24 o superior, ejecuta `npm ci`, `npm run dev`, `npm test` y `npm run build`. Pages publica únicamente `dist` tras superar pruebas y compilación en main.
