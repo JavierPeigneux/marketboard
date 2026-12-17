@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseCSV, merge, empty } from "../src/portfolio.ts";
+test("sales match closed lots and preserve live quantities on repeat imports", () => {
+  const data = parseCSV(
+    "Income from Sells\nDate acquired,Date sold,Symbol,Quantity,Cost basis,Gross proceeds,Gross PnL,Currency\n2025-01-01,2025-02-01,ABC,2,24,27,3,USD\n\nOther income & fees\nSymbol,Withholding tax\nABC,0",
+  );
+  const b = {
+    ...empty(),
+    positions: [{ symbol: "ABC", qty: 1, avg: 13, currency: "USD" }],
+  };
+  assert.equal(data.income, 1);
+  assert.equal(data.book.sales[0].avg, 12);
+  assert.deepEqual(data.book.positions, []);
+  assert.deepEqual(merge(merge(b, data), data), merge(b, data));
+  assert.deepEqual(merge(b, data).positions, b.positions);
+});
+test("chronological weighted average remains on partial disposal", () => {
+  const { book } = parseCSV(
+    "Date,Ticker,Type,Quantity,Price per share,Currency\n2025-02-01,ABC,BUY - MARKET,3,$20,USD\n2025-01-01,ABC,BUY,1,10,USD\n2025-03-01,ABC,SELL,2,30,USD",
+  );
+  assert.equal(book.positions[0].avg, 17.5);
+  assert.equal(book.positions[0].qty, 2);
+});
+test("reject overselling", () =>
+  assert.throws(() =>
+    parseCSV(
+      "Date,Ticker,Type,Quantity,Price per share,Currency\n2025-03-01,ABC,SELL,2,30,USD",
+    ),
+  ));
+test("Spanish decimal quantities", () =>
+  assert.equal(
+    parseCSV("Symbol;Quantity;Average Price;Currency\nABC;0,2;32,45;EUR").book
+      .positions[0].avg,
+    32.45,
+  ));

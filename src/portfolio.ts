@@ -1,0 +1,163 @@
+import Papa from "papaparse";
+export type Position = {
+  symbol: string;
+  name: string;
+  currency: string;
+  qty: number;
+  avg: number;
+};
+export type Sale = Position & {
+  sold: string;
+  acquired: string;
+  pnl: number;
+  proceeds: number;
+};
+export type Book = {
+  positions: Position[];
+  sales: Sale[];
+  watch: string[];
+  names: Record<string, string>;
+};
+export const empty = (): Book => ({
+  positions: [],
+  sales: [],
+  watch: [],
+  names: {},
+});
+export const valid = (s: string) => /^[A-Z][A-Z0-9.-]{0,14}$/.test(s);
+export function numberOf(value: string) {
+  const raw = value.trim().replace(/[$€£\s]|USD|EUR|GBP/g, "");
+  const n = Number(
+    raw.includes(".") ? raw.replaceAll(",", "") : raw.replace(",", "."),
+  );
+  if (!raw || !Number.isFinite(n)) throw Error("Importe incorrecto: " + value);
+  return n;
+}
+export function trade(pos: Position[], p: Position, sell = false) {
+  const old = pos.find((x) => x.symbol === p.symbol);
+  if (old && old.currency !== p.currency)
+    throw Error("Dos monedas para " + p.symbol + ". Revisa la divisa.");
+  const qty = (old?.qty ?? 0) + (sell ? -p.qty : p.qty);
+  if (qty < -1e-8) throw Error("Faltan compras anteriores de " + p.symbol);
+  const avg = sell
+    ? old!.avg
+    : ((old?.qty ?? 0) * (old?.avg ?? 0) + p.qty * p.avg) / qty;
+  return [
+    ...pos.filter((x) => x !== old),
+    ...(qty > 1e-9 ? [{ ...p, qty, avg }] : []),
+  ];
+}
+export function parseCSV(raw: string) {
+  const rows = Papa.parse<string[]>(raw.trim().replace(/^\uFEFF/, ""), {
+    skipEmptyLines: "greedy",
+    delimiter: raw
+      .split("\n")
+      .some((r) => r.includes(";") && /symbol|ticker/i.test(r))
+      ? ";"
+      : ",",
+  });
+  if (rows.errors.length)
+    throw Error(
+      "CSV mal formado, revisa la línea " + ((rows.errors[0].row ?? 0) + 1),
+    );
+  const b = empty(),
+    ops: { date: number; p: Position; sell: boolean }[] = [];
+  let fields: string[] = [],
+    income = 0,
+    mode = "",
+    ignored = 0;
+  const currencies = new Set<string>();
+  for (const row of rows.data) {
+    const cols = row.map((c) => c.trim().toLowerCase());
+    if (cols.includes("symbol") || cols.includes("ticker")) {
+      fields = cols;
+      mode = fields.includes("date sold")
+        ? "sales"
+        : fields.includes("withholding tax")
+          ? "income"
+          : fields.includes("type")
+            ? "trades"
+            : "positions";
+      continue;
+    }
+    if (row.length < 2 || !fields.length) continue;
+    const get = (...keys: string[]) =>
+      row[fields.findIndex((c) => keys.includes(c))]?.trim() ?? "";
+    const symbol = get("symbol", "ticker").toUpperCase();
+    const type = get("type").toUpperCase();
+    if (mode === "trades" && !/\b(BUY|SELL)\b/.test(type)) {
+      if (/SPLIT|MERG|TRANSFER|SPIN|EXCHANGE|CONVERSION/.test(type))
+        throw Error("Revisa la operación corporativa: " + type);
+      ignored++;
+      continue;
+    }
+    if (!valid(symbol)) throw Error("Símbolo no válido: " + symbol);
+    const name =
+      get("security name", "name", "company")
+        .replaceAll("&amp;", "&")
+        .replace(/ dividend$/i, "") || symbol;
+    b.names[symbol] = name;
+    const currency = get("currency").toUpperCase() || "USD";
+    if (!/^[A-Z]{3}$/.test(currency))
+      throw Error("Revisa la moneda de " + symbol);
+    if (mode === "income") {
+      income++;
+      continue;
+    }
+    const qty = Math.abs(numberOf(get("quantity", "qty", "shares")));
+    if (!qty) throw Error("Cantidad nula en " + symbol);
+    const cost = get("cost basis", "total cost");
+    const avg = cost
+      ? numberOf(cost) / qty
+      : numberOf(
+          get(
+            "avg",
+            "average price",
+            "price",
+            "price per share",
+            "average cost",
+            "avg price",
+            "average purchase price",
+          ),
+        );
+    if (avg <= 0) throw Error("Revisa el coste de " + symbol);
+    const p = { symbol, name, currency, qty, avg };
+    if (mode === "sales") {
+      const sold = get("date sold"),
+        acquired = get("date acquired");
+      if (!sold || !acquired) throw Error("Lote sin fechas en " + symbol);
+      b.sales.push({
+        ...p,
+        sold,
+        acquired,
+        pnl: numberOf(get("gross pnl")),
+        proceeds: numberOf(get("gross proceeds")),
+      });
+    } else {
+      const date = mode === "trades" ? Date.parse(get("date", "time")) : 0;
+      if (!Number.isFinite(date)) throw Error("Fecha incorrecta en " + symbol);
+      ops.push({ date, p, sell: /\bSELL\b/.test(type) });
+    }
+    if (currency !== "USD") currencies.add(symbol);
+  }
+  if (!b.sales.length && !ops.length && !income)
+    throw Error("No encuentro posiciones ni operaciones compatibles.");
+  for (const op of ops.sort((a, b) => a.date - b.date))
+    b.positions = trade(b.positions, op.p, op.sell);
+  b.watch = Object.keys(b.names).filter(
+    (s) => !currencies.has(s) && !b.positions.some((p) => p.symbol === s),
+  );
+  return { book: b, income, ignored, operations: ops.length };
+}
+export function merge(
+  previous: Book,
+  source: ReturnType<typeof parseCSV>,
+): Book {
+  const { book, operations } = source;
+  return {
+    positions: operations ? book.positions : previous.positions,
+    sales: book.sales.length ? book.sales : previous.sales,
+    watch: [...new Set([...previous.watch, ...book.watch])],
+    names: { ...previous.names, ...book.names },
+  };
+}
