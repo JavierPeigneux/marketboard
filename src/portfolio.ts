@@ -161,3 +161,40 @@ export function merge(
     names: { ...previous.names, ...book.names },
   };
 }
+
+export function summarizeSales(sales: Sale[]) {
+  const groups = new Map<
+    string,
+    {
+      symbol: string;
+      currency: string;
+      count: number;
+      qty: number;
+      cost: number;
+      proceeds: number;
+      pnl: number;
+    }
+  >();
+  for (const sale of sales) {
+    const { symbol, currency, qty, avg, proceeds, pnl } = sale,
+      key = symbol + "-" + currency;
+    const g = groups.get(key) ?? {
+      symbol,
+      currency,
+      count: 0,
+      qty: 0,
+      cost: 0,
+      proceeds: 0,
+      pnl: 0,
+    };
+    g.count++;
+    g.qty += qty;
+    g.cost += qty * avg;
+    g.proceeds += proceeds;
+    g.pnl += pnl;
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .sort((a, b) => a.symbol.localeCompare(b.symbol))
+    .map((g) => ({ ...g, avg: g.cost / g.qty }));
+}

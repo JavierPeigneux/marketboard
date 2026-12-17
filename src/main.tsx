@@ -34,6 +34,7 @@ import {
   merge,
   numberOf,
   parseCSV,
+  summarizeSales,
   valid,
   type Book,
   type Position,
@@ -141,6 +142,7 @@ function App() {
   const [modal, open] = useState("");
   const [msg, message] = useState("");
   const [busy, wait] = useState(false);
+  const [grouped, group] = useState(true);
   const [selected, select] = useState("");
   const [period, range] = useState<Period>("1M");
   const [from, start] = useState(ny(Date.now() - day * 90)),
@@ -155,6 +157,11 @@ function App() {
   const [notice, notify] = useState("");
   const active = demo ? sample : book;
   const { positions, sales, watch } = active;
+  const groups = summarizeSales(sales);
+  const filterSales = (s: { symbol: string }) =>
+    (s.symbol + " " + (active.names[s.symbol] || ""))
+      .toLowerCase()
+      .includes(query.toLowerCase());
   const us = positions.filter((p) => p.currency === "USD");
   const all = [...new Set([...us.map((p) => p.symbol), ...watch])];
   const symbol = all.includes(selected) ? selected : (all[0] ?? "");
@@ -734,39 +741,114 @@ function App() {
                     Las cantidades corresponden a títulos vendidos. El informe
                     no acredita el saldo que conservas.
                   </p>
+                  <div className="between historytools">
+                    <div className="periods">
+                      <button
+                        className={grouped ? "chosen" : ""}
+                        onClick={() => group(true)}
+                      >
+                        Por valor ({groups.length})
+                      </button>
+                      <button
+                        className={!grouped ? "chosen" : ""}
+                        onClick={() => group(false)}
+                      >
+                        Por lote
+                      </button>
+                    </div>
+                    <label className="search">
+                      <Search />
+                      <input
+                        placeholder="Buscar valor"
+                        value={query}
+                        onChange={(e) => search(e.target.value)}
+                      />
+                    </label>
+                  </div>
                   <div className="scroll">
                     <table>
                       <thead>
                         <tr>
-                          {[
-                            "Valor",
-                            "Compra",
-                            "Venta",
-                            "Cantidad",
-                            "Coste unitario",
-                            "Venta unitaria",
-                            "Resultado",
-                          ].map((h) => (
+                          {(grouped
+                            ? [
+                                "Valor",
+                                "Lotes",
+                                "Vendidas",
+                                "Compra media",
+                                "Venta media",
+                                "Precio IEX",
+                                "Resultado bruto",
+                              ]
+                            : [
+                                "Valor",
+                                "Compra",
+                                "Venta",
+                                "Cantidad",
+                                "Coste unitario",
+                                "Venta unitaria",
+                                "Resultado bruto",
+                              ]
+                          ).map((h) => (
                             <th key={h}>{h}</th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
-                        {[...sales]
-                          .sort((a, b) => b.sold.localeCompare(a.sold))
-                          .map((s, i) => (
-                            <tr key={i}>
-                              <td>{s.symbol}</td>
-                              <td>{s.acquired}</td>
-                              <td>{s.sold}</td>
-                              <td>{hide ? "•••" : s.qty}</td>
-                              <td>{amount(s.avg, s.currency)}</td>
-                              <td>{amount(s.proceeds / s.qty, s.currency)}</td>
-                              <td className={tone(s.pnl)}>
-                                {amount(s.pnl, s.currency)}
+                        {(grouped
+                          ? groups.filter(filterSales)
+                          : sales
+                              .filter(filterSales)
+                              .sort((a, b) => b.sold.localeCompare(a.sold))
+                        ).map((s, i) => (
+                          <tr key={i}>
+                            <td>
+                              <button
+                                className="asset"
+                                onClick={() => {
+                                  search(s.symbol);
+                                  group(false);
+                                }}
+                              >
+                                <Logo s={s.symbol} />
+                                <div>
+                                  <b>{s.symbol}</b>
+                                  <small>{name(s.symbol)}</small>
+                                </div>
+                              </button>
+                            </td>
+                            {"count" in s ? (
+                              <td>{s.count}</td>
+                            ) : (
+                              <>
+                                <td>{s.acquired}</td>
+                                <td>{s.sold}</td>
+                              </>
+                            )}
+                            <td>{hide ? "•••" : +s.qty.toFixed(8)}</td>
+                            <td>{amount(s.avg, s.currency)}</td>
+                            <td>{amount(s.proceeds / s.qty, s.currency)}</td>
+                            {"count" in s && (
+                              <td>
+                                {s.currency === "USD" && quotes[s.symbol] ? (
+                                  <button
+                                    onClick={() => {
+                                      chooseTab(1);
+                                      view(s.symbol);
+                                    }}
+                                  >
+                                    {money(quotes[s.symbol].price)}{" "}
+                                    <ChevronRight />
+                                  </button>
+                                ) : (
+                                  "—"
+                                )}
                               </td>
-                            </tr>
-                          ))}
+                            )}
+                            <td className={tone(s.pnl)}>
+                              {amount(s.pnl, s.currency)}
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>

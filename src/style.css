@@ -921,3 +921,16 @@ form input,
     font-size: 11px;
   }
 }
+.historytools {
+  margin: 16px 0;
+  flex-wrap: wrap;
+}
+.historytools .periods button {
+  white-space: nowrap;
+}
+.historytools .periods {
+  width: auto;
+}
+.history .asset {
+  cursor: pointer;
+}

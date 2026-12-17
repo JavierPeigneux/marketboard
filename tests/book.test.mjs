@@ -34,3 +34,22 @@ test("Spanish decimal quantities", () =>
       .positions[0].avg,
     32.45,
   ));
+import { summarizeSales } from "../src/portfolio.ts";
+test("group sold lots using share weights without mixing currencies", () => {
+  const base = {
+    symbol: "ABC",
+    currency: "USD",
+    qty: 2,
+    avg: 10,
+    pnl: -2,
+    proceeds: 18,
+  };
+  const groups = summarizeSales([
+    base,
+    { ...base, qty: 3, avg: 20 },
+    { ...base, currency: "EUR" },
+  ]);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].avg, 16);
+  assert.equal(groups[0].pnl, -4);
+});
