@@ -67,11 +67,19 @@ export function balance(
       percent: net > 0 && pnl !== null ? (pnl / net) * 100 : null,
     };
   }
+  const USD = result("USD"),
+    EUR = result("EUR");
+  // Translate the dollar result at the same rate as the current portfolio.
+  // The difference between current and historical net funding is the FX effect.
+  const investmentEUR = USD.pnl === null ? null : USD.pnl / latest.rate;
+  const currencyEffectEUR = USD.net / latest.rate - EUR.net;
   return {
     latest,
     deposits,
     withdrawals,
-    USD: result("USD"),
-    EUR: result("EUR"),
+    USD,
+    EUR,
+    investmentEUR,
+    currencyEffectEUR,
   };
 }

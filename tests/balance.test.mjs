@@ -35,3 +35,34 @@ test("euro flows use prior ECB rate and current cash uses latest rate", () => {
   assert.equal(v.USD.pnl, -20);
   assert.equal(v.EUR.pnl, 0);
 });
+test("a dollar loss can become a euro gain after currency translation", () => {
+  const { book } = parseCSV(csv);
+  const r = balance(book.movements, rates, 90);
+  assert.equal(r.investmentEUR, -5);
+  assert.equal(r.currencyEffectEUR, 18);
+  assert.equal(r.investmentEUR + r.currencyEffectEUR, r.EUR.pnl);
+  assert.equal(r.USD.percent, (-5 / 108) * 100);
+  assert.equal(r.EUR.percent, (13 / 90) * 100);
+});
+test("currency attribution reconciles with an unchanged or weaker dollar, and handles missing quotes", () => {
+  const flows = [
+    {
+      date: "2025-01-03",
+      kind: "deposit",
+      currency: "USD",
+      amount: 120,
+      fx: 1.2,
+    },
+    { date: "2025-01-03", kind: "buy", currency: "USD", amount: 120 },
+  ];
+  const unchanged = balance(flows, rates.slice(0, 1), 108);
+  assert.equal(unchanged.currencyEffectEUR, 0);
+  assert.equal(unchanged.USD.percent, unchanged.EUR.percent);
+  const weaker = balance(flows, [{ date: "2025-02-01", rate: 1.5 }], 135);
+  assert.equal(weaker.investmentEUR, 10);
+  assert.equal(weaker.currencyEffectEUR, -20);
+  assert.equal(weaker.EUR.pnl, -10);
+  const pending = balance(flows, rates, null);
+  assert.equal(pending.investmentEUR, null);
+  assert.equal(pending.EUR.percent, null);
+});
