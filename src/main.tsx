@@ -40,6 +40,7 @@ import {
   type Position,
 } from "./portfolio";
 import { day, ny, snapshots, type Keys, type Period } from "./market";
+import { Realized } from "./realized";
 import { useMarket } from "./feed";
 const storage = "marketboard.v1";
 const today = ny(Date.now());
@@ -137,7 +138,13 @@ function App() {
   );
   const [demo, preview] = useState(!localStorage.getItem(storage) && !keys);
   const [tab, navigate] = useState(() =>
-    book.positions.length || !book.watch.length ? 0 : 1,
+    book.positions.length
+      ? 0
+      : book.sales.length && !keys
+        ? 2
+        : book.watch.length
+          ? 1
+          : 0,
   );
   const [modal, open] = useState("");
   const [msg, message] = useState("");
@@ -165,6 +172,9 @@ function App() {
   const us = positions.filter((p) => p.currency === "USD");
   const all = [...new Set([...us.map((p) => p.symbol), ...watch])];
   const symbol = all.includes(selected) ? selected : (all[0] ?? "");
+  const closed = groups.find(
+    (g) => g.symbol === symbol && g.currency === "USD",
+  );
   const position = us.find((p) => p.symbol === symbol);
   const { quotes, error, loading, update, series } = useMarket(
     all,
@@ -487,12 +497,21 @@ function App() {
                       <div className="empty">
                         <ChartNoAxesCombined />
                         {!keys && !demo ? (
-                          <button
-                            className="outline"
-                            onClick={() => open("keys")}
-                          >
-                            Conectar Alpaca
-                          </button>
+                          <>
+                            {closed && (
+                              <p>
+                                Lotes vendidos · Compra media{" "}
+                                {amount(closed.avg)} · Venta media{" "}
+                                {amount(closed.proceeds / closed.qty)}
+                              </p>
+                            )}
+                            <button
+                              className="outline"
+                              onClick={() => open("keys")}
+                            >
+                              Conectar Alpaca
+                            </button>
+                          </>
                         ) : series ? (
                           series.error || "Sin datos IEX en este intervalo"
                         ) : (
@@ -569,6 +588,14 @@ function App() {
                     {tab === 1
                       ? "Aún no hay posiciones abiertas"
                       : "Añade valores para seguirlos"}
+                    {tab === 1 && (
+                      <button
+                        className="outline"
+                        onClick={() => add(undefined, symbol)}
+                      >
+                        Añadir posición {symbol}
+                      </button>
+                    )}
                   </div>
                 )}
                 <button
@@ -716,6 +743,19 @@ function App() {
           </>
         ) : (
           <>
+            {sales.length > 0 && (
+              <Realized
+                sales={sales}
+                hide={hide}
+                onSelect={(s) => {
+                  search(s);
+                  group(false);
+                  document
+                    .querySelector(".history")
+                    ?.scrollIntoView({ behavior: "smooth" });
+                }}
+              />
+            )}
             <section className="panel history">
               {!sales.length ? (
                 <p>
@@ -1158,7 +1198,9 @@ function App() {
                 onClick={() => {
                   commit(merge(book, report));
                   real();
-                  navigate(report.operations ? 0 : 1);
+                  navigate(
+                    report.operations ? 0 : report.book.sales.length ? 2 : 1,
+                  );
                   close();
                   notify("CSV importado en este navegador");
                 }}

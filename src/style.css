@@ -934,3 +934,103 @@ form input,
 .history .asset {
   cursor: pointer;
 }
+.realized .panel {
+  padding: 22px 24px;
+  min-width: 0;
+}
+.realized strong {
+  display: block;
+  font-size: 28px;
+  letter-spacing: -0.9px;
+  margin-top: 6px;
+}
+.realized .periods {
+  width: auto;
+}
+.bars {
+  display: flex;
+  overflow: auto;
+  gap: 4px;
+  padding-bottom: 30px;
+  margin: 12px 0 15px;
+}
+.bars button {
+  position: relative;
+  flex: 1;
+  min-width: 40px;
+  height: 176px;
+  background: linear-gradient(
+    transparent calc(50% - 0.5px),
+    #3b4554 50%,
+    transparent calc(50% + 0.5px)
+  );
+}
+.bars button span {
+  width: 53%;
+  max-width: 62px;
+  background: linear-gradient(
+    135deg,
+    currentColor,
+    color-mix(in srgb, currentColor 60%, transparent)
+  );
+  border-radius: 5px;
+  position: absolute;
+  opacity: 0.85;
+}
+.bars button small {
+  position: absolute;
+  bottom: -21px;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.bars .lit {
+  background-color: #ffffff08;
+}
+.bars .lit span {
+  opacity: 1;
+}
+.bars .lit small {
+  color: white;
+}
+.movers button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 30px auto 1fr auto;
+  text-align: left;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.movers button span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #ffffff08;
+}
+.movers .between {
+  margin-bottom: 10px;
+}
+.movers button:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+@media (max-width: 800px) {
+  .realized .panel {
+    padding: 16px;
+  }
+  .realized .between {
+    flex-wrap: wrap;
+  }
+  .bars button {
+    min-width: 35px;
+  }
+  .bars button small {
+    font-size: 10px;
+  }
+  .realized strong {
+    font-size: 22px;
+  }
+}
