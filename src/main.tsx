@@ -22,6 +22,8 @@ import {
   Check,
   ChartNoAxesCombined,
   ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
   ArrowRight,
   LockKeyhole,
 } from "lucide-react";
@@ -35,6 +37,7 @@ import {
   numberOf,
   parseCSV,
   summarizeSales,
+  compareValue,
   valid,
   type Book,
   type Position,
@@ -156,8 +159,12 @@ function App() {
     [to, end] = useState(today);
   const [hide, mask] = useState(false);
   const [query, search] = useState("");
-  const [sort, order] = useState(""),
-    [reverse, flip] = useState(false);
+  const [sort, order] = useState(
+      () => localStorage.getItem(storage + ".order") ?? "",
+    ),
+    [reverse, flip] = useState(
+      () => localStorage.getItem(storage + ".reverse") === "true",
+    );
   const [report, review] = useState<ReturnType<typeof parseCSV>>();
   const [editing, edit] = useState<Position>();
   const [draft, setDraft] = useState("");
@@ -280,7 +287,9 @@ function App() {
       return p.qty * ((quotes[p.symbol]?.price ?? p.avg) - p.avg);
     return 0;
   }
-  if (sort)
+  if (sort === "Valor")
+    sorted.sort((a, b) => compareValue(a, b, quotes, reverse));
+  else if (sort)
     sorted.sort(
       (a, b) =>
         (reverse ? -1 : 1) *
@@ -638,18 +647,43 @@ function App() {
                         "Resultado",
                         "",
                       ].map((h) => (
-                        <th key={h}>
-                          {["Activo", "Precio", "Hoy", "Resultado"].includes(
-                            h,
-                          ) ? (
+                        <th
+                          key={h}
+                          aria-sort={
+                            sort === h && h
+                              ? (h === "Activo") !== reverse
+                                ? "ascending"
+                                : "descending"
+                              : undefined
+                          }
+                        >
+                          {[
+                            "Activo",
+                            "Precio",
+                            "Hoy",
+                            "Valor",
+                            "Resultado",
+                          ].includes(h) ? (
                             <button
                               onClick={() => {
                                 order(h);
-                                flip(sort === h ? !reverse : false);
+                                const asc = sort === h ? !reverse : false;
+                                flip(asc);
+                                localStorage.setItem(storage + ".order", h);
+                                localStorage.setItem(
+                                  storage + ".reverse",
+                                  String(asc),
+                                );
                               }}
                             >
                               {h}
-                              <ArrowUpDown />
+                              {sort !== h ? (
+                                <ArrowUpDown />
+                              ) : (h === "Activo") !== reverse ? (
+                                <ArrowUp />
+                              ) : (
+                                <ArrowDown />
+                              )}
                             </button>
                           ) : (
                             h

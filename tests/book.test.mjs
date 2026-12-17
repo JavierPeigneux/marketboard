@@ -73,3 +73,18 @@ test("fully sold shares disappear and repurchases reset average cost", () => {
   assert.equal(book.positions[0].avg, 50);
   assert.equal(book.positions[0].qty, 0.5);
 });
+import { compareValue } from "../src/portfolio.ts";
+test("sort by position value in both directions with missing prices last", () => {
+  const quotes = { A: { price: 10 }, B: { price: 50 } };
+  const rows = [
+    ["C", 2],
+    ["B", 1],
+    ["A", 7],
+  ].map(([symbol, qty]) => ({ symbol, qty, currency: "USD" }));
+  const order = (asc) =>
+    rows
+      .toSorted((a, b) => compareValue(a, b, quotes, asc))
+      .map((p) => p.symbol);
+  assert.deepEqual(order(false), ["A", "B", "C"]);
+  assert.deepEqual(order(true), ["B", "A", "C"]);
+});

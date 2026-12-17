@@ -1034,3 +1034,6 @@ form input,
     font-size: 22px;
   }
 }
+th[aria-sort] button {
+  color: var(--lime);
+}

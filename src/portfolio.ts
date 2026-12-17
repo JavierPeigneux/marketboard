@@ -209,3 +209,19 @@ export function summarizeSales(sales: Sale[]) {
     .sort((a, b) => a.symbol.localeCompare(b.symbol))
     .map((g) => ({ ...g, avg: g.cost / g.qty }));
 }
+
+export function compareValue(
+  a: Position,
+  b: Position,
+  quotes: Record<string, { price: number }>,
+  ascending: boolean,
+) {
+  const value = (p: Position) =>
+    p.qty > 0 && p.currency === "USD" && quotes[p.symbol]
+      ? p.qty * quotes[p.symbol].price
+      : null;
+  const x = value(a),
+    y = value(b);
+  if (x === null || y === null) return Number(x === null) - Number(y === null);
+  return (ascending ? x - y : y - x) || a.symbol.localeCompare(b.symbol);
+}
