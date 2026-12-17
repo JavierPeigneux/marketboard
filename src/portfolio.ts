@@ -1,3 +1,4 @@
+import { localNames } from "./names.ts";
 import { kinds, type Movement } from "./balance.ts";
 import Papa from "papaparse";
 export type Position = {
@@ -202,7 +203,12 @@ export function merge(
     positions: operations ? book.positions : previous.positions,
     sales: book.sales.length ? book.sales : previous.sales,
     watch: [...new Set([...previous.watch, ...book.watch])],
-    names: { ...previous.names, ...book.names },
+    names: {
+      ...previous.names,
+      ...book.names,
+      ...localNames(previous),
+      ...localNames(book),
+    },
   };
 }
 

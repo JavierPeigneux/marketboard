@@ -5,10 +5,12 @@ import { ArrowUpRight, ArrowDownRight } from "lucide-react";
 
 export function Realized({
   sales,
+  name,
   hide,
   onSelect,
 }: {
   sales: Sale[];
+  name: (symbol: string) => string;
   hide: boolean;
   onSelect: (s: string) => void;
 }) {
@@ -104,7 +106,10 @@ export function Realized({
               <span className={tone(g.pnl)}>
                 {g.pnl < 0 ? <ArrowDownRight /> : <ArrowUpRight />}
               </span>
-              <b>{g.symbol}</b>
+              <div>
+                <b>{g.symbol}</b>
+                <small title={name(g.symbol)}>{name(g.symbol)}</small>
+              </div>
               <small>
                 {g.count} {g.count === 1 ? "lote" : "lotes"}
               </small>

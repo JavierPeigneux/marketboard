@@ -30,6 +30,7 @@ import {
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { Chart, Mini, money, pct, tone } from "./chart";
+import { localNames, type Names } from "./names";
 import { companies, sample } from "./demo";
 import {
   empty,
@@ -180,9 +181,41 @@ function App() {
   const [notice, notify] = useState("");
   const active = demo ? sample : book;
   const { positions, sales, watch } = active;
+  const [directory, setDirectory] = useState<Names>({});
+  useEffect(() => {
+    if (!import.meta.env.PROD) return;
+    fetch("./companies.json")
+      .then((res) => res.json())
+      .then(setDirectory)
+      .catch(() => {});
+  }, []);
+  const known = localNames(active, companies);
+  const name = (s: string) =>
+    known[s] || directory[s] || "Nombre no disponible";
+  const suggestions =
+    modal === "watch"
+      ? Object.entries({
+          ...companies,
+          ...directory,
+          ...localNames(book, companies),
+        })
+          .filter(([s, n]) =>
+            (s + " " + n).toUpperCase().includes(draft.trim()),
+          )
+          .sort(
+            ([a], [b]) =>
+              Number(b === draft) - Number(a === draft) ||
+              Number(b.startsWith(draft)) - Number(a.startsWith(draft)),
+          )
+          .slice(0, 6)
+      : [];
+  const watchSymbol =
+    suggestions.find(
+      ([s, n]) => s === draft.trim() || n.toUpperCase() === draft.trim(),
+    )?.[0] ?? draft.trim();
   const groups = summarizeSales(sales);
   const filterSales = (s: { symbol: string }) =>
-    (s.symbol + " " + (active.names[s.symbol] || ""))
+    (s.symbol + " " + name(s.symbol))
       .toLowerCase()
       .includes(query.toLowerCase());
   const historyRows = grouped
@@ -212,7 +245,7 @@ function App() {
   const first = points[0]?.c,
     last = points.at(-1)?.c;
   const change = last && first ? (last / first - 1) * 100 : 0;
-  const name = (s: string) => active.names[s] || companies[s] || s;
+
   const cost = us.reduce((a, p) => a + p.qty * p.avg, 0);
   const complete = us.length > 0 && us.every((p) => quotes[p.symbol]);
   const daily = complete && us.every((p) => quotes[p.symbol].prev);
@@ -291,7 +324,9 @@ function App() {
         )
       : positions
   ).filter((p) =>
-    (p.symbol + " " + p.name).toLowerCase().includes(query.toLowerCase()),
+    (p.symbol + " " + name(p.symbol))
+      .toLowerCase()
+      .includes(query.toLowerCase()),
   );
   function value(p: Position) {
     if (sort === "Hoy") return changeDay(p.symbol) || 0;
@@ -488,7 +523,7 @@ function App() {
                       <div className="asset">
                         <Logo s={symbol} />
                         <div>
-                          <h2>{name(symbol)}</h2>
+                          <h2 title={name(symbol)}>{name(symbol)}</h2>
                           <small>{symbol} · USD</small>
                         </div>
                       </div>
@@ -641,7 +676,7 @@ function App() {
                     <Logo s={s} />
                     <div>
                       <b>{s}</b>
-                      <small>{name(s)}</small>
+                      <small title={name(s)}>{name(s)}</small>
                     </div>
                     <Mini data={quotes[s]?.mini ?? []} />
                     <div>
@@ -766,7 +801,7 @@ function App() {
                               <Logo s={s} />
                               <div>
                                 <b>{s}</b>
-                                <small>{p.name}</small>
+                                <small title={name(s)}>{name(s)}</small>
                               </div>
                             </button>
                           </td>
@@ -859,6 +894,7 @@ function App() {
             {sales.length > 0 && (
               <Realized
                 sales={sales}
+                name={name}
                 hide={hide}
                 onSelect={(s) => {
                   search(s);
@@ -1004,7 +1040,9 @@ function App() {
                                 <Logo s={s.symbol} />
                                 <div>
                                   <b>{s.symbol}</b>
-                                  <small>{name(s.symbol)}</small>
+                                  <small title={name(s.symbol)}>
+                                    {name(s.symbol)}
+                                  </small>
                                 </div>
                               </button>
                             </td>
@@ -1169,38 +1207,37 @@ function App() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              toggle(draft);
+              toggle(watchSymbol);
             }}
           >
             <label>
-              Símbolo de EE. UU.
+              Símbolo o empresa de EE. UU.
               <input
                 autoFocus
-                placeholder="Ej. AMD"
+                placeholder="Ej. AMD o Advanced Micro Devices"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value.toUpperCase().trim())}
+                onChange={(e) =>
+                  setDraft(e.target.value.toUpperCase().trimStart())
+                }
               />
             </label>
             <div className="suggest">
-              {Object.entries({ ...companies, ...book.names })
-                .filter(([s, n]) => (s + " " + n).toUpperCase().includes(draft))
-                .slice(0, 6)
-                .map(([s, n]) => (
-                  <button type="button" key={s} onClick={() => setDraft(s)}>
-                    <Logo s={s} />
-                    <b>{s}</b>
-                    <small>{n}</small>
-                    {book.watch.includes(s) && <Check />}
-                  </button>
-                ))}
+              {suggestions.map(([s, n]) => (
+                <button type="button" key={s} onClick={() => setDraft(s)}>
+                  <Logo s={s} />
+                  <b>{s}</b>
+                  <small>{n}</small>
+                  {book.watch.includes(s) && <Check />}
+                </button>
+              ))}
             </div>
             <button
               className="primary"
-              disabled={!draft || book.watch.includes(draft)}
+              disabled={!valid(watchSymbol) || book.watch.includes(watchSymbol)}
             >
-              {book.watch.includes(draft)
+              {book.watch.includes(watchSymbol)
                 ? "Ya en seguimiento"
-                : "Añadir " + draft}
+                : "Añadir " + watchSymbol}
             </button>
           </form>
           {msg && <p className="red">{msg}</p>}
@@ -1223,7 +1260,10 @@ function App() {
                 const p = {
                   qty,
                   avg,
-                  name: book.names[draft] || companies[draft] || draft,
+                  name:
+                    localNames(book, companies)[draft] ||
+                    directory[draft] ||
+                    draft,
                   currency: editing?.currency ?? "USD",
                   symbol: draft,
                 };

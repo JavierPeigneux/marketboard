@@ -1168,3 +1168,33 @@ td small {
     font-size: 12px;
   }
 }
+.movers button {
+  grid-template-columns: 30px minmax(0, 1fr) auto auto;
+}
+.movers button div small {
+  display: block;
+  margin-top: 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+td .asset small,
+.sideRow small,
+.asset h2 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+td .asset small {
+  max-width: 170px;
+}
+.sideRow small {
+  line-height: 1.28;
+}
+@media (max-width: 800px) {
+  .table td .asset small {
+    max-width: 109px;
+  }
+  .table td .asset {
+    min-width: 88px;
+  }
+}
