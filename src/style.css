@@ -1414,3 +1414,24 @@ form .remember {
   height: 18px;
   accent-color: var(--lime);
 }
+
+.republic {
+  margin-bottom: 20px;
+}
+.republic article {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 16px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.republic small {
+  display: block;
+  margin-top: 6px;
+}
+@media (max-width: 740px) {
+  .republic article {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -29,3 +29,9 @@ Las aportaciones se convierten al cambio histórico del extracto o al del BCE en
 Al compilar, se prepara un índice de nombres a partir del [directorio de Nasdaq Trader](https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt). La búsqueda funciona en el navegador. Si la descarga falla, se mantienen los nombres locales y los de los extractos. Las importaciones que solo traen símbolos conservan los nombres anteriores.
 
 En Balance, el resultado de inversiones en USD se convierte al cambio de referencia actual. El efecto de la divisa es la diferencia entre las aportaciones netas en dólares convertidas a ese cambio y sus importes históricos en euros. Ambos componentes en euros suman el resultado final antes del redondeo. Cada porcentaje se calcula sobre las aportaciones netas en su propia moneda.
+
+## Trade Republic
+
+Abre [Marketboard para Trade Republic](https://javierpeigneux.github.io/marketboard/?trade-republic) desde el dispositivo donde quieras consultar la cartera. Guarda ese enlace para volver a la misma vista. No requiere Alpaca. Utiliza una entrada de almacenamiento local distinta de la vista general en el mismo origen web. No sincroniza datos entre dispositivos.
+
+Importa el CSV completo de transacciones en EUR. Se procesan las operaciones TRADING de tipo BUY y SELL por ISIN y hora, con cantidades fraccionarias y ventas FIFO. Se usa el importe de ejecución antes de gastos. Las comisiones e impuestos se reparten entre las unidades vendidas y las abiertas. El resultado neto refleja solo los gastos registrados en el archivo. La distribución se calcula a coste de compra. Se excluyen movimientos bancarios y no hay valoración en tiempo real. Cada importación sustituye los datos de Trade Republic de esa vista.

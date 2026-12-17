@@ -49,7 +49,9 @@ import { BalanceView } from "./BalanceView";
 import { Realized } from "./realized";
 import { useMarket } from "./feed";
 import { AlpacaConnection } from "./AlpacaConnection";
-const storage = "marketboard.v1";
+import { RepublicView } from "./RepublicView";
+const republicMode = new URLSearchParams(location.search).has("trade-republic");
+const storage = republicMode ? "marketboard.tr.v1" : "marketboard.v1";
 const vaultKey = storage + ".alpaca";
 const today = ny(Date.now());
 const periods: Period[] = ["1D", "1S", "1M", "1A", "Rango"];
@@ -145,7 +147,10 @@ function App() {
     JSON.parse(sessionStorage.getItem(storage) ?? "null"),
   );
   const [demo, preview] = useState(
-    !localStorage.getItem(storage) && !keys && !localStorage.getItem(vaultKey),
+    !republicMode &&
+      !localStorage.getItem(storage) &&
+      !keys &&
+      !localStorage.getItem(vaultKey),
   );
   const [tab, navigate] = useState(() =>
     book.positions.length
@@ -193,7 +198,11 @@ function App() {
   const [draft, setDraft] = useState("");
   const [notice, notify] = useState("");
   const active = demo ? sample : book;
-  const { positions, sales, watch } = active;
+  const { sales, watch } = active;
+  const positions = active.positions.filter((p) => p.source !== "tr");
+  const onlyTR =
+    republicMode ||
+    (!!active.tr && !positions.length && !watch.length && !active.movements);
   const [directory, setDirectory] = useState<Names>({});
   useEffect(() => {
     if (!import.meta.env.PROD) return;
@@ -395,20 +404,25 @@ function App() {
             Marketboard
           </button>
           <nav>
-            {nav.map((v, i) => (
-              <button
-                key={i}
-                className={tab === i ? "active" : ""}
-                onClick={() => chooseTab(i)}
-              >
-                {
-                  [<Wallet />, <Star />, <History />, <ChartNoAxesCombined />][
-                    i
-                  ]
-                }
-                {v}
-              </button>
-            ))}
+            {nav.map((v, i) =>
+              onlyTR && i === 1 ? null : (
+                <button
+                  key={i}
+                  className={tab === i ? "active" : ""}
+                  onClick={() => chooseTab(i)}
+                >
+                  {
+                    [
+                      <Wallet />,
+                      <Star />,
+                      <History />,
+                      <ChartNoAxesCombined />,
+                    ][i]
+                  }
+                  {v}
+                </button>
+              ),
+            )}
           </nav>
           <div className="actions">
             <button
@@ -418,10 +432,12 @@ function App() {
             >
               {hide ? <EyeOff /> : <Eye />}
             </button>
-            <button className="connect" onClick={() => open("keys")}>
-              <i className={keys ? "online" : ""} />
-              {keys ? "Alpaca · IEX + SIP" : connectionLabel}
-            </button>
+            {!onlyTR && (
+              <button className="connect" onClick={() => open("keys")}>
+                <i className={keys ? "online" : ""} />
+                {keys ? "Alpaca · IEX + SIP" : connectionLabel}
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -447,17 +463,19 @@ function App() {
               }
             </h1>
             <p>
-              {tab === 3
-                ? "Desde la primera aportación · USD y EUR"
-                : tab === 2
-                  ? "Lotes cerrados · Resultado bruto por moneda"
-                  : demo
-                    ? "Simulación · USD"
-                    : keys
-                      ? "USD · IEX en directo · SIP con ≥15 min de retraso · Actualización cada minuto"
-                      : saved
-                        ? "Datos locales · Desbloquea Alpaca para ver precios"
-                        : "Datos locales · Conecta Alpaca para ver precios"}
+              {onlyTR
+                ? "Trade Republic · EUR · Historial del CSV"
+                : tab === 3
+                  ? "Desde la primera aportación · USD y EUR"
+                  : tab === 2
+                    ? "Lotes cerrados · Resultado bruto por moneda"
+                    : demo
+                      ? "Simulación · USD"
+                      : keys
+                        ? "USD · IEX en directo · SIP con ≥15 min de retraso · Actualización cada minuto"
+                        : saved
+                          ? "Datos locales · Desbloquea Alpaca para ver precios"
+                          : "Datos locales · Conecta Alpaca para ver precios"}
             </p>
           </div>
           <div className="actions">
@@ -470,7 +488,7 @@ function App() {
               <Upload />
               Importar CSV
             </button>
-            {tab !== 3 && (
+            {!onlyTR && tab !== 3 && (
               <button
                 className="primary"
                 onClick={() => (tab === 0 ? add() : open("watch"))}
@@ -482,7 +500,10 @@ function App() {
           </div>
         </div>
         {error && !demo && <p className="warn">{error}</p>}
-        {tab === 0 && (
+        {(active.tr || republicMode) && (tab === 0 || tab === 3) && (
+          <RepublicView book={active} hide={hide} balance={tab === 3} />
+        )}
+        {!onlyTR && tab === 0 && (
           <>
             <section className="metrics panel">
               {metrics.map(([label, val, info], i) => (
@@ -523,7 +544,7 @@ function App() {
             )}
           </>
         )}
-        {tab === 3 ? (
+        {onlyTR && tab !== 2 ? null : tab === 3 ? (
           <BalanceView
             movements={active.movements}
             connected={!!keys}
@@ -1116,15 +1137,17 @@ function App() {
           <span>
             <LockKeyhole /> Cartera guardada en este navegador
           </span>
-          <button
-            onClick={() => {
-              preview(!demo);
-              select("");
-              navigate(0);
-            }}
-          >
-            {demo ? "Salir del ejemplo" : "Ver ejemplo"}
-          </button>
+          {!republicMode && (
+            <button
+              onClick={() => {
+                preview(!demo);
+                select("");
+                navigate(0);
+              }}
+            >
+              {demo ? "Salir del ejemplo" : "Ver ejemplo"}
+            </button>
+          )}
         </footer>
       </main>
       {notice && (
@@ -1214,6 +1237,14 @@ function App() {
               const f = new FormData(e.currentTarget);
               try {
                 if (!valid(draft)) throw Error("Símbolo no válido");
+                if (
+                  book.positions.some(
+                    (p) => p.source === "tr" && p.symbol === draft,
+                  )
+                )
+                  throw Error(
+                    "Actualiza esta posición desde el CSV de Trade Republic.",
+                  );
                 const qty = numberOf(String(f.get("qty"))),
                   avg = numberOf(String(f.get("avg")));
                 if (qty <= 0 || avg <= 0) throw Error("Usa valores positivos.");
@@ -1305,9 +1336,9 @@ function App() {
       {modal === "import" && (
         <Modal title="Importar CSV" close={close}>
           <p>
-            Se lee en tu navegador. Admite informes de ventas, operaciones
-            BUY/SELL y posiciones con columnas Symbol, Quantity, Average Price,
-            Currency.
+            {republicMode
+              ? "Selecciona la exportación completa de transacciones de Trade Republic en EUR."
+              : "Se lee en tu navegador. Admite Trade Republic (transacciones en EUR), informes de ventas, compras y ventas o posiciones con Symbol, Quantity, Average Price y Currency."}
           </p>
           <label className="file">
             <Upload />
@@ -1321,7 +1352,12 @@ function App() {
                 message("");
                 if (!file) return;
                 try {
-                  review(parseCSV(await file.text()));
+                  const parsed = parseCSV(await file.text());
+                  if (republicMode && !parsed.book.tr)
+                    throw Error(
+                      "Elige el CSV de transacciones de Trade Republic.",
+                    );
+                  review(parsed);
                 } catch (err) {
                   message((err as Error).message);
                 }
@@ -1331,30 +1367,51 @@ function App() {
           {msg && <p className="red">{msg}</p>}
           {report && (
             <>
-              <p>
-                {report.book.sales.length} lotes vendidos · {report.income}{" "}
-                dividendos u otros ingresos · {report.operations} filas de
-                cartera · {report.ignored} omitidas{" "}
-                {report.book.movements &&
-                  " · " +
-                    report.book.movements.length +
-                    " movimientos para Balance"}
-              </p>
-              <div className="warn">
-                {report.operations
-                  ? "Se reemplazarán las posiciones actuales por " +
-                    report.book.positions.length +
-                    " posiciones del archivo. Comprueba que incluye todas las compras."
-                  : "Este informe solo identifica títulos vendidos o ingresos. Se conservan tus posiciones abiertas."}
-              </div>
-              <p>
-                {report.book.sales.length
-                  ? "Se sustituirá el historial de ventas. "
-                  : ""}
-                Se añadirán hasta {report.book.watch.length} símbolos de
-                seguimiento. Las cotizaciones solo cubren valores
-                estadounidenses.
-              </p>
+              {report.book.tr ? (
+                <>
+                  <p>
+                    Trade Republic · {report.book.tr.buys} compras ·{" "}
+                    {report.book.tr.sells} ventas ·{" "}
+                    {report.book.positions.length} posiciones abiertas
+                  </p>
+                  <p>
+                    {report.ignored} movimientos excluidos. Solo se importan
+                    compras y ventas en EUR. Las ventas se calculan por FIFO.
+                  </p>
+                  <div className="warn">
+                    Se actualizará solo Trade Republic. Usa el historial
+                    completo desde la primera compra para evitar perder
+                    operaciones anteriores.
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p>
+                    {report.book.sales.length} lotes vendidos · {report.income}{" "}
+                    dividendos u otros ingresos · {report.operations} filas de
+                    cartera · {report.ignored} omitidas{" "}
+                    {report.book.movements &&
+                      " · " +
+                        report.book.movements.length +
+                        " movimientos para Balance"}
+                  </p>
+                  <div className="warn">
+                    {report.operations
+                      ? "Se reemplazarán las posiciones ajenas a Trade Republic por " +
+                        report.book.positions.length +
+                        " posiciones del archivo. Comprueba que incluye todas las compras."
+                      : "Este informe solo identifica títulos vendidos o ingresos. Se conservan tus posiciones abiertas."}
+                  </div>
+                  <p>
+                    {report.book.sales.length
+                      ? "Se sustituirá el historial de ventas ajeno a Trade Republic. "
+                      : ""}
+                    Se añadirán hasta {report.book.watch.length} símbolos de
+                    seguimiento. Las cotizaciones solo cubren valores
+                    estadounidenses.
+                  </p>
+                </>
+              )}
               <button
                 className="primary"
                 onClick={() => {

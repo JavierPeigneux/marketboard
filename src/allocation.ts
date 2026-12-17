@@ -4,9 +4,10 @@ export function allocation(
   positions: Position[],
   prices: Record<string, { price: number }>,
   basis: "market" | "cost",
+  currency = "USD",
 ) {
   const rows = positions
-    .filter((p) => p.currency === "USD" && p.qty > 0)
+    .filter((p) => p.currency === currency && p.qty > 0)
     .map((p) => ({
       symbol: p.symbol,
       value: p.qty * (basis === "cost" ? p.avg : prices[p.symbol]?.price),

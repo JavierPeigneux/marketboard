@@ -1,7 +1,9 @@
+import { parseTradeRepublic, type TradeRepublic } from "./tradeRepublic.ts";
 import { localNames } from "./names.ts";
 import { kinds, type Movement } from "./balance.ts";
 import Papa from "papaparse";
 export type Position = {
+  source?: "tr";
   symbol: string;
   name: string;
   currency: string;
@@ -15,6 +17,7 @@ export type Sale = Position & {
   proceeds: number;
 };
 export type Book = {
+  tr?: TradeRepublic;
   movements?: Movement[];
   positions: Position[];
   sales: Sale[];
@@ -66,6 +69,13 @@ export function parseCSV(raw: string) {
     throw Error(
       "CSV mal formado, revisa la línea " + ((rows.errors[0].row ?? 0) + 1),
     );
+  const header = rows.data[0]?.map((c) => c.trim().toLowerCase());
+  if (
+    ["datetime", "category", "symbol", "shares", "amount", "type"].every((k) =>
+      header?.includes(k),
+    )
+  )
+    return parseTradeRepublic(rows.data, empty(), numberOf);
   const b = empty(),
     ops: { date: number; p: Position; sell: boolean }[] = [];
   let fields: string[] = [],
@@ -198,10 +208,22 @@ export function merge(
   source: ReturnType<typeof parseCSV>,
 ): Book {
   const { book, operations } = source;
+  const tr = !!book.tr;
+  const keep = (p: Position) => (p.source === "tr") !== tr;
+  const replace = <T extends Position>(prior: T[], incoming: T[]) => [
+    ...prior.filter(keep),
+    ...incoming,
+  ];
   return {
-    movements: operations ? book.movements : previous.movements,
-    positions: operations ? book.positions : previous.positions,
-    sales: book.sales.length ? book.sales : previous.sales,
+    tr: book.tr ?? previous.tr,
+    movements: operations && !tr ? book.movements : previous.movements,
+    positions: operations
+      ? replace(previous.positions, book.positions)
+      : previous.positions,
+    sales:
+      tr || book.sales.length
+        ? replace(previous.sales, book.sales)
+        : previous.sales,
     watch: [...new Set([...previous.watch, ...book.watch])],
     names: {
       ...previous.names,

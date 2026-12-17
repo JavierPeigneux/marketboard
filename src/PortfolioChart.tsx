@@ -23,11 +23,13 @@ const weight = (units: number) =>
       }) + " %";
 
 export function Allocation({
+  currency = "USD",
   positions,
   quotes,
   name,
   hide,
 }: {
+  currency?: string;
   positions: Position[];
   quotes: Quotes;
   name: (s: string) => string;
@@ -36,9 +38,11 @@ export function Allocation({
   const [cost, setCost] = useState(false);
   const [pinned, pin] = useState("");
   const [hovered, hover] = useState("");
-  const available = allocation(positions, quotes, "market");
+  const available = allocation(positions, quotes, "market", currency);
   const byCost = cost || !available;
-  const data = byCost ? allocation(positions, quotes, "cost") : available;
+  const data = byCost
+    ? allocation(positions, quotes, "cost", currency)
+    : available;
   if (!data) return null;
   const { slices, total } = data;
   const symbols = slices.map((s) => s.symbol).sort();
@@ -62,31 +66,35 @@ export function Allocation({
         <div>
           <h2>Distribución de la cartera</h2>
           <p>
-            {!available
-              ? "Faltan cotizaciones. Se muestra el coste de compra."
-              : byCost
-                ? "Peso sobre el coste de compra"
-                : "Peso sobre el valor de mercado"}{" "}
-            · Solo posiciones en USD
+            {currency === "EUR"
+              ? "Peso sobre el coste de compra"
+              : !available
+                ? "Faltan cotizaciones. Se muestra el coste de compra."
+                : byCost
+                  ? "Peso sobre el coste de compra"
+                  : "Peso sobre el valor de mercado"}{" "}
+            · Solo posiciones en {currency}
           </p>
         </div>
-        <div className="periods">
-          <button
-            disabled={!available}
-            aria-pressed={!byCost}
-            className={!byCost ? "chosen" : ""}
-            onClick={() => setCost(false)}
-          >
-            Valor actual
-          </button>
-          <button
-            aria-pressed={byCost}
-            className={byCost ? "chosen" : ""}
-            onClick={() => setCost(true)}
-          >
-            Coste de compra
-          </button>
-        </div>
+        {currency === "USD" && (
+          <div className="periods">
+            <button
+              disabled={!available}
+              aria-pressed={!byCost}
+              className={!byCost ? "chosen" : ""}
+              onClick={() => setCost(false)}
+            >
+              Valor actual
+            </button>
+            <button
+              aria-pressed={byCost}
+              className={byCost ? "chosen" : ""}
+              onClick={() => setCost(true)}
+            >
+              Coste de compra
+            </button>
+          </div>
+        )}
       </div>
       <div className="allocationBody">
         <div className="donut">
@@ -130,13 +138,13 @@ export function Allocation({
                 ? weight(selected.units)
                 : hide
                   ? "100 %"
-                  : money(total)}
+                  : money(total, currency)}
             </strong>
             <small>
               {selected
                 ? hide
                   ? "••••"
-                  : money(selected.value)
+                  : money(selected.value, currency)
                 : slices.length +
                   (slices.length === 1 ? " posición" : " posiciones")}
             </small>
@@ -162,7 +170,7 @@ export function Allocation({
               </div>
               <div>
                 <b>{weight(units)}</b>
-                <small>{hide ? "••••" : money(value)}</small>
+                <small>{hide ? "••••" : money(value, currency)}</small>
               </div>
             </button>
           ))}
