@@ -7,37 +7,64 @@ export type Intraday = {
   minutes: 1 | 5 | 15 | 60;
 };
 
+export const madridZone = "Europe/Madrid";
+const madridTime = new Intl.DateTimeFormat("es-ES", {
+  timeZone: madridZone,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+export const madridClock = (t: number) => madridTime.format(t);
+export const madridDate = (t: number) =>
+  new Date(t).toLocaleDateString("sv-SE", { timeZone: madridZone });
+
 const easternHour = new Intl.DateTimeFormat("en-GB", {
   timeZone: "America/New_York",
   hour: "2-digit",
   hourCycle: "h23",
 });
 
-export function intradayBounds(range: Intraday, now = Date.now()) {
-  const { date, from, to } = range;
+// The session date is the trading day. Madrid's clock can pass midnight
+// before the 20:00 New York close, but neither clock changes during trading.
+export function madridSession(date: string) {
   const noon = Date.parse(date + "T12:00Z");
   if (
     !Number.isFinite(noon) ||
-    new Date(noon).toISOString().slice(0, 10) !== date ||
-    date < "2016-01-01"
+    new Date(noon).toISOString().slice(0, 10) !== date
   )
+    return undefined;
+  const start = noon + (4 - Number(easternHour.format(noon))) * 3600000;
+  const end = start + 16 * 3600000;
+  return {
+    start,
+    end,
+    first: madridClock(start),
+    last: madridClock(end),
+    open: madridClock(start + 330 * 60000),
+    close: madridClock(start + 12 * 3600000),
+  };
+}
+
+export function intradayBounds(range: Intraday, now = Date.now()) {
+  const { date, from, to } = range;
+  const session = madridSession(date);
+  if (!session || date < "2016-01-01")
     throw Error("Elige una fecha válida desde 2016.");
-  if (
-    ![from, to].every((v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v)) ||
-    from < "04:00" ||
-    to > "20:00" ||
-    from >= to
-  )
+  const at = (time: string) => {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return NaN;
+    const [hour, minute] = time.split(":").map(Number);
+    const hours = (hour - Number(session.first.slice(0, 2)) + 24) % 24;
+    return session.start + (hours * 60 + minute) * 60000;
+  };
+  const start = at(from),
+    end = at(to);
+  if (!(start < end && end <= session.end))
     throw Error(
-      "Elige un inicio anterior al fin entre las 04:00 y las 20:00 de Nueva York.",
+      `Elige un inicio anterior al fin entre las ${session.first} y las ${session.last} del día siguiente (hora de Madrid).`,
     );
-  // Both US clock changes occur before the extended session begins.
-  const offset = (12 - Number(easternHour.format(noon))) * 3600000;
-  const at = (time: string) => Date.parse(date + "T" + time + ":00Z") + offset;
-  const start = at(from);
   if (start > now)
-    throw Error("La hora de inicio aún no ha llegado en Nueva York.");
-  return { start, end: Math.min(now, at(to) + 59999, at("20:00") - 1) };
+    throw Error("La hora de inicio aún no ha llegado en Madrid.");
+  return { start, end: Math.min(now, end + 59999, session.end - 1) };
 }
 
 // Keep the actual observation time, including for partial or sparse buckets.

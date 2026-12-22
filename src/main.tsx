@@ -1,5 +1,11 @@
 import { Valuation } from "./ValuationPanel";
-import type { Intraday } from "./intraday";
+import {
+  madridClock,
+  madridDate,
+  madridSession,
+  madridZone,
+  type Intraday,
+} from "./intraday";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -45,7 +51,7 @@ import {
   type Book,
   type Position,
 } from "./portfolio";
-import { clock, day, ny, session, type Keys, type Period } from "./market";
+import { day, ny, session, type Keys, type Period } from "./market";
 import { Allocation } from "./PortfolioChart";
 import { BalanceView } from "./BalanceView";
 import { Realized } from "./realized";
@@ -187,12 +193,20 @@ function App() {
   const [period, range] = useState<Period>("1M");
   const today = ny(Date.now());
   const [timed, setTimed] = useState(false);
-  const [hours, setHours] = useState<Intraday>({
-    date: today,
-    from: "09:30",
-    to: "16:00",
-    minutes: 1,
+  const [hours, setHours] = useState<Intraday>(() => {
+    const { open, close } = madridSession(today)!;
+    return { date: today, from: open, to: close, minutes: 1 };
   });
+  const trading = madridSession(hours.date);
+  const changeDayOfSession = (date: string) => {
+    const next = madridSession(date);
+    const regular = hours.from === trading?.open && hours.to === trading?.close;
+    setHours(
+      regular && next
+        ? { ...hours, date, from: next.open, to: next.close }
+        : { ...hours, date },
+    );
+  };
   const intraday = period === "Rango" && timed ? hours : undefined;
   const [from, start] = useState(ny(Date.now() - day * 90)),
     [to, end] = useState(today);
@@ -671,14 +685,18 @@ function App() {
                               aria-pressed={timed}
                               onClick={() => {
                                 if (!timed && from === to && from)
-                                  setHours({ ...hours, date: from });
+                                  changeDayOfSession(from);
                                 setTimed(true);
                               }}
                             >
                               Horas
                             </button>
                           </div>
-                          {timed && <small>Nueva York · 04:00–20:00</small>}
+                          {timed && trading && (
+                            <small>
+                              Madrid · {trading.first}–{trading.last} (+1 día)
+                            </small>
+                          )}
                         </div>
                         {timed ? (
                           <div className="dates hourly">
@@ -690,16 +708,21 @@ function App() {
                                 max={today}
                                 value={hours.date}
                                 onChange={(e) =>
-                                  setHours({ ...hours, date: e.target.value })
+                                  changeDayOfSession(e.target.value)
                                 }
                               />
                             </label>
                             <label>
                               Desde
+                              {hours.from &&
+                              trading &&
+                              hours.from <= trading.last
+                                ? " (+1)"
+                                : ""}
                               <input
                                 type="time"
-                                min="04:00"
-                                max="19:59"
+                                min={trading?.first}
+                                max={trading?.last}
                                 value={hours.from}
                                 onChange={(e) =>
                                   setHours({ ...hours, from: e.target.value })
@@ -708,10 +731,13 @@ function App() {
                             </label>
                             <label>
                               Hasta
+                              {hours.to && trading && hours.to <= trading.last
+                                ? " (+1)"
+                                : ""}
                               <input
                                 type="time"
-                                min="04:01"
-                                max="20:00"
+                                min={trading?.first}
+                                max={trading?.last}
                                 value={hours.to}
                                 onChange={(e) =>
                                   setHours({ ...hours, to: e.target.value })
@@ -802,10 +828,11 @@ function App() {
                       <p className="after">
                         Último posmercado · {money(quote.post.c)} ·{" "}
                         {new Date(quote.post.t).toLocaleString("es-ES", {
+                          timeZone: madridZone,
                           dateStyle: "short",
                           timeStyle: "short",
                         })}{" "}
-                        local
+                        Madrid
                       </p>
                     )}
                     <div className="foot">
@@ -815,10 +842,13 @@ function App() {
                           : "Sin posición registrada"}
                         {intraday && points.length > 0
                           ? " · " +
-                            clock(points[0].t) +
+                            madridClock(points[0].t) +
                             "–" +
-                            clock(points.at(-1)!.t) +
-                            " NY"
+                            madridClock(points.at(-1)!.t) +
+                            (madridDate(points.at(-1)!.t) !== hours.date
+                              ? " (+1)"
+                              : "") +
+                            " Madrid"
                           : points.length > 1 && " · Variación " + period}
                       </span>
                       <span>
@@ -833,12 +863,13 @@ function App() {
                               quote.source +
                               " · " +
                               new Date(quote.time).toLocaleString("es-ES", {
+                                timeZone: madridZone,
                                 dateStyle: "short",
                                 timeStyle: "short",
                               })
                             : "Sin precio"}
                         {period === "1D" && points.length > 0
-                          ? " · " + ny(points[0].t) + " NY"
+                          ? " · " + madridDate(points[0].t) + " · Madrid"
                           : ""}
                       </span>
                     </div>
@@ -1010,6 +1041,7 @@ function App() {
                                   <small>
                                     {session(q.time)} · {q.source} ·{" "}
                                     {new Date(q.time).toLocaleString("es-ES", {
+                                      timeZone: madridZone,
                                       day: "2-digit",
                                       month: "2-digit",
                                       hour: "2-digit",

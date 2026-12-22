@@ -1,24 +1,62 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupMinutes, intradayBounds, nearestPoint } from "../src/intraday.ts";
+import {
+  madridClock,
+  madridDate,
+  madridSession,
+  groupMinutes,
+  intradayBounds,
+  nearestPoint,
+} from "../src/intraday.ts";
 import { bars } from "../src/market.ts";
 
-const range = { date: "2025-01-08", from: "09:37", to: "10:42", minutes: 5 };
+const range = { date: "2025-01-08", from: "15:37", to: "16:42", minutes: 5 };
 const utc = (n) => new Date(n).toISOString();
-test("NY minutes use US daylight saving and postmarket extends into the next UTC date", () => {
+test("Madrid labels follow Spanish time regardless of device location", () => {
+  assert.equal(madridClock(Date.parse("2026-12-22T11:40:00-05:00")), "17:40");
+  assert.equal(madridClock(Date.parse("2026-07-07T11:40:00-04:00")), "17:40");
+  assert.equal(madridClock(Date.parse("2026-03-16T11:40:00-04:00")), "16:40");
+  assert.equal(madridDate(Date.parse("2026-12-22T23:00Z")), "2026-12-23");
+});
+
+test("Madrid session bounds follow both US and European daylight saving changes", () => {
+  for (const [date, shifted] of [
+    ["2026-01-08", false],
+    ["2026-03-16", true],
+    ["2026-07-07", false],
+    ["2026-10-28", true],
+    ["2026-11-02", false],
+  ]) {
+    const { first, open, close, last } = madridSession(date);
+    assert.deepEqual(
+      [first, open, close, last],
+      shifted
+        ? ["09:00", "14:30", "21:00", "01:00"]
+        : ["10:00", "15:30", "22:00", "02:00"],
+    );
+  }
+});
+
+test("Madrid ranges preserve the selected minutes and next-day postmarket", () => {
   const now = Date.parse("2025-12-01T22:00Z");
   assert.equal(
     utc(intradayBounds(range, now).start),
     "2025-01-08T14:37:00.000Z",
   );
   assert.equal(
-    utc(intradayBounds({ ...range, date: "2025-03-14" }, now).start),
+    utc(
+      intradayBounds({ ...range, date: "2025-03-14", from: "14:37" }, now)
+        .start,
+    ),
     "2025-03-14T13:37:00.000Z",
   );
   assert.equal(
-    utc(intradayBounds({ ...range, to: "20:00" }, now).end),
+    utc(intradayBounds({ ...range, to: "02:00" }, now).end),
     "2025-01-09T00:59:59.999Z",
   );
+  const late = intradayBounds({ ...range, from: "23:55", to: "00:05" }, now);
+  assert.equal(utc(late.start), "2025-01-08T22:55:00.000Z");
+  assert.equal(utc(late.end), "2025-01-08T23:05:59.999Z");
   const live = Date.parse("2025-01-08T14:50Z");
   assert.equal(intradayBounds(range, live).end, live);
 });
@@ -26,10 +64,10 @@ test("reject empty, reversed, future and out-of-session times", () => {
   for (const patch of [
     { date: "" },
     { from: "" },
-    { to: "09:37" },
-    { to: "07:00" },
-    { from: "03:59" },
-    { to: "20:01" },
+    { to: "15:37" },
+    { to: "15:00" },
+    { from: "09:59" },
+    { to: "02:01" },
     { date: "2025-02-30" },
   ])
     assert.throws(() => intradayBounds({ ...range, ...patch }));
@@ -75,7 +113,7 @@ test("custom minute queries request precise boundaries and trim IEX and delayed 
     "",
     {},
     new AbortController().signal,
-    { ...range, from: "15:59", to: "16:02", minutes: 1 },
+    { ...range, from: "21:59", to: "22:02", minutes: 1 },
   );
   assert.deepEqual(
     result.A.map((p) => p.c),

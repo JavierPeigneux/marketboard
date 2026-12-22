@@ -1,6 +1,6 @@
-import { nearestPoint } from "./intraday";
+import { madridClock, madridDate, madridZone, nearestPoint } from "./intraday";
 import { useState } from "react";
-import { clock, ny, type Point } from "./market";
+import { ny, type Point } from "./market";
 export const money = (n: number, currency = "USD") =>
   n.toLocaleString("es-ES", {
     style: "currency",
@@ -56,7 +56,10 @@ export function Chart({ data, avg }: { data: Point[]; avg?: number }) {
   const bottom = Math.min(min, ref ?? min) - span * 0.1,
     top = Math.max(max, ref ?? max) + span * 0.1;
   const duration = data.at(-1)!.t - data[0].t;
-  const intra = ny(data[0].t) === ny(data.at(-1)!.t);
+  const tradingDay = ny(data[0].t);
+  const intra = tradingDay === ny(data.at(-1)!.t);
+  const axisTime = (t: number) =>
+    madridClock(t) + (madridDate(t) !== tradingDay ? " +1" : "");
   const x = (i: number) =>
       intra && duration > 0
         ? (100 * (data[i].t - data[0].t)) / duration
@@ -76,7 +79,7 @@ export function Chart({ data, avg }: { data: Point[]; avg?: number }) {
   };
   const label = (t: number) =>
     new Date(t).toLocaleDateString("es-ES", {
-      timeZone: "America/New_York",
+      timeZone: madridZone,
       day: "numeric",
       month: "short",
       ...(data[last].t - data[0].t > 31536000000 ? { year: "2-digit" } : {}),
@@ -92,7 +95,7 @@ export function Chart({ data, avg }: { data: Point[]; avg?: number }) {
       aria-valuenow={i}
       aria-valuetext={
         label(point.t) +
-        (intra ? " " + clock(point.t) + " NY" : "") +
+        (intra ? " " + madridClock(point.t) + " Madrid" : "") +
         " " +
         money(point.c)
       }
@@ -143,12 +146,12 @@ export function Chart({ data, avg }: { data: Point[]; avg?: number }) {
             className="tooltip"
             style={{ left: "clamp(64px," + x(i) + "%,100% - 64px)" }}
           >
-            {label(point.t)} {intra && clock(point.t) + " NY"}
+            {label(point.t)} {intra && madridClock(point.t) + " Madrid"}
             <b>{money(point.c)}</b>
             {intra && i > 0 && (
               <small className={tone(point.c - data[i - 1].c)}>
                 {pct((point.c / data[i - 1].c - 1) * 100)} desde{" "}
-                {clock(data[i - 1].t)}
+                {madridClock(data[i - 1].t)}
               </small>
             )}
           </div>
@@ -176,7 +179,7 @@ export function Chart({ data, avg }: { data: Point[]; avg?: number }) {
             return (
               <span key={j}>
                 {intra
-                  ? clock(
+                  ? axisTime(
                       data[0].t +
                         Math.round(
                           ((duration / 60000) * j) /
